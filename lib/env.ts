@@ -1,0 +1,46 @@
+// Variables de entorno. Ningún valor real vive en el repo: .env.example solo
+// trae nombres y placeholders. En Vercel se configuran en el dashboard del
+// proyecto (nunca en el código).
+
+export function getEnv(name: string): string | undefined {
+  const v = process.env[name];
+  return v && v.trim() !== "" ? v : undefined;
+}
+
+export function requireEnv(name: string): string {
+  const v = getEnv(name);
+  if (!v) throw new Error(`Variable de entorno faltante: ${name}`);
+  return v;
+}
+
+/** Nombres de variables que la app reconoce (ver .env.example). */
+export const ENV_DOCS: Record<string, string> = {
+  DATABASE_URL: "Postgres (Neon, plan gratuito) para persistencia.",
+  ENCRYPTION_KEY: "Clave de 32 bytes en hex para cifrar tokens OAuth.",
+  NEXT_PUBLIC_APP_URL: "URL pública de la app en Vercel.",
+  META_APP_ID: "App de Meta (developers.facebook.com) para Instagram/Facebook.",
+  META_APP_SECRET: "Secreto de la app de Meta.",
+  TIKTOK_CLIENT_KEY: "App de TikTok for Developers (Content Posting API).",
+  TIKTOK_CLIENT_SECRET: "Secreto de la app de TikTok.",
+  YOUTUBE_CLIENT_ID: "Credenciales OAuth de Google Cloud (YouTube Data API v3).",
+  YOUTUBE_CLIENT_SECRET: "Secreto OAuth de Google Cloud.",
+  YOUTUBE_API_KEY: "API key restringida a YouTube Data API v3 (Laboratorio).",
+  YOUTUBE_REFRESH_TOKEN:
+    "Refresh token OAuth del dueño del canal (youtube.readonly + yt-analytics.readonly).",
+  META_AD_ACCOUNT_ID: "ID de la cuenta de anuncios de Meta para el gasto.",
+  GOOGLE_ADS_DEVELOPER_TOKEN: "Token de desarrollador de Google Ads API.",
+  GOOGLE_ADS_CLIENT_ID: "OAuth de Google Cloud para Google Ads.",
+  GOOGLE_ADS_CLIENT_SECRET: "Secreto OAuth de Google Cloud para Google Ads.",
+  GOOGLE_ADS_REFRESH_TOKEN: "Refresh token con acceso a la cuenta 854-353-3447.",
+  GOOGLE_ADS_CUSTOMER_ID: "ID de cliente de Google Ads (854-353-3447).",
+  GA4_PROPERTY_ID: "ID de la propiedad de Google Analytics 4.",
+  GA4_SERVICE_ACCOUNT_JSON:
+    "JSON de la cuenta de servicio con acceso a GA4 (o usa OAuth).",
+  X_CLIENT_ID: "App de X (Twitter) Developer Portal.",
+  X_CLIENT_SECRET: "Secreto de la app de X.",
+  LINKEDIN_CLIENT_ID: "App de LinkedIn Developers.",
+  LINKEDIN_CLIENT_SECRET: "Secreto de la app de LinkedIn.",
+  DATADOG_API_KEY:
+    "Opcional. Solo salud del propio sistema (monitoreo de infra), NO métricas sociales.",
+  MCP_TOKEN: "Token compartido para proteger el endpoint MCP remoto.",
+};

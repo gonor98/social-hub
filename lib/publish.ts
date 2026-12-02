@@ -1,0 +1,328 @@
+// Procesador de la cola de publicación.
+// Solo publica posts con status="scheduled", approved=true y
+// scheduled_at vencido. Nada se publica sin aprobación explícita de
+// Gonzalo: la aprobación vive en posts.approved (la fija la UI/flujo de
+// aprobación, no este procesador). Cada intento actualiza status,
+// external_ids y error en la base de datos; los errores de la API se
+// guardan tal cual (sin tokens) para que se vean en la cola.
+
+import { decryptToken, encryptToken } from "./crypto";
+import { getSql } from "./db";
+import { refreshLongLivedToken } from "./connectors/meta";
+import {
+  getProvider,
+  type PublishMedia,
+  type PublishResult,
+} from "./connectors/index";
+import type { Platform, Post, PostKind } from "./types";
+
+interface PostRow {
+  id: string;
+  brand_id: string;
+  account_ids: unknown;
+  kind: string;
+  text: string;
+  media_ids: unknown;
+  status: string;
+  scheduled_at: string | null;
+  published_at: string | null;
+  approved: boolean;
+  approved_at: string | null;
+  external_ids: unknown;
+  error: string | null;
+}
+
+interface AccountRow {
+  id: string;
+  brand_id: string;
+  platform: string;
+  display_name: string;
+  handle: string;
+  external_id: string;
+  status: string;
+  encrypted_access_token: string | null;
+  encrypted_refresh_token: string | null;
+  token_expires_at: string | null;
+}
+
+interface MediaRow {
+  id: string;
+  url: string;
+  type: string;
+}
+
+function asStringArray(value: unknown): string[] {
+  if (Array.isArray(value)) return value.filter((v): v is string => typeof v === "string");
+  if (typeof value === "string") {
+    try {
+      const parsed: unknown = JSON.parse(value);
+      return Array.isArray(parsed)
+        ? parsed.filter((v): v is string => typeof v === "string")
+        : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
+function asRecord(value: unknown): Record<string, string> {
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (typeof v === "string") out[k] = v;
+    }
+    return out;
+  }
+  if (typeof value === "string") {
+    try {
+      const parsed: unknown = JSON.parse(value);
+      return asRecord(parsed);
+    } catch {
+      return {};
+    }
+  }
+  return {};
+}
+
+export interface PublishOutcome {
+  postId: string;
+  outcome: "published" | "failed" | "manual" | "skipped";
+  externalIds?: Record<string, string>;
+  error?: string;
+  manualSteps?: string[];
+}
+
+export interface RunDueSummary {
+  processed: number;
+  published: number;
+  failed: number;
+  manual: number;
+  skipped: number;
+  results: PublishOutcome[];
+}
+
+/**
+ * Publica un solo post (ya aprobado) en todas sus cuentas.
+ * Devuelve el resultado sin lanzar: el error queda en posts.error.
+ */
+export async function publishPost(postId: string): Promise<PublishOutcome> {
+  const sql = getSql();
+  if (!sql) {
+    return {
+      postId,
+      outcome: "failed",
+      error: "Base de datos no configurada (DATABASE_URL).",
+    };
+  }
+
+  const postRows = (await sql`SELECT * FROM posts WHERE id = ${postId}`) as PostRow[];
+  const post = postRows[0];
+  if (!post) {
+    return { postId, outcome: "failed", error: "Post no encontrado." };
+  }
+  if (!post.approved) {
+    return {
+      postId,
+      outcome: "skipped",
+      error: "El post no tiene approved=true. Nada se publica sin aprobación explícita de Gonzalo.",
+    };
+  }
+  if (post.status === "published") {
+    return {
+      postId,
+      outcome: "skipped",
+      error: "El post ya estaba publicado.",
+    };
+  }
+
+  const accountIds = asStringArray(post.account_ids);
+  const mediaIds = asStringArray(post.media_ids);
+  if (accountIds.length === 0) {
+    await markFailed(sql, postId, "El post no tiene cuentas asignadas.");
+    return { postId, outcome: "failed", error: "El post no tiene cuentas asignadas." };
+  }
+
+  // Medios del post, en el orden de media_ids.
+  let media: PublishMedia[] = [];
+  if (mediaIds.length > 0) {
+    const mediaRows = (await sql`SELECT * FROM media_items WHERE id = ANY(${mediaIds})`) as MediaRow[];
+    const byId = new Map(mediaRows.map((m) => [m.id, m]));
+    media = mediaIds
+      .map((id) => byId.get(id))
+      .filter((m): m is MediaRow => Boolean(m))
+      .map((m) => ({
+        url: m.url,
+        type: m.type === "video" ? ("video" as const) : ("image" as const),
+      }));
+  }
+
+  const accountRows = (await sql`SELECT * FROM social_accounts WHERE id = ANY(${accountIds})`) as AccountRow[];
+  if (accountRows.length === 0) {
+    await markFailed(sql, postId, "Las cuentas asignadas no existen o fueron desconectadas.");
+    return { postId, outcome: "failed", error: "Las cuentas asignadas no existen o fueron desconectadas." };
+  }
+
+  await sql`UPDATE posts SET status = 'publishing', updated_at = now() WHERE id = ${postId}`;
+
+  const externalIds = asRecord(post.external_ids);
+  const errors: string[] = [];
+  const manualNotes: string[] = [];
+  let anyPublished = false;
+
+  for (const account of accountRows) {
+    const platform = account.platform as Platform;
+    const provider = getProvider(platform);
+    if (!account.encrypted_access_token) {
+      errors.push(`${platform}: cuenta desconectada (sin token).`);
+      continue;
+    }
+    let accessToken: string;
+    try {
+      accessToken = decryptToken(account.encrypted_access_token);
+    } catch {
+      errors.push(`${platform}: no se pudo descifrar el token. Reconecta la cuenta.`);
+      continue;
+    }
+
+    // Renovar el token si caducó y hay con qué hacerlo. Meta no tiene
+    // refresh token: se re-intercambia el token de larga duración vigente.
+    if (account.token_expires_at && new Date(account.token_expires_at) <= new Date()) {
+      try {
+        const refreshed = account.encrypted_refresh_token
+          ? await provider.refreshToken(decryptToken(account.encrypted_refresh_token))
+          : await refreshLongLivedToken(accessToken);
+        accessToken = refreshed.accessToken;
+        const expiresAt = refreshed.expiresInSeconds
+          ? new Date(Date.now() + refreshed.expiresInSeconds * 1000).toISOString()
+          : null;
+        await sql`UPDATE social_accounts SET
+          encrypted_access_token = ${encryptToken(refreshed.accessToken)},
+          encrypted_refresh_token = ${refreshed.refreshToken ? encryptToken(refreshed.refreshToken) : account.encrypted_refresh_token},
+          token_expires_at = ${expiresAt},
+          status = 'connected'
+          WHERE id = ${account.id}`;
+      } catch (e) {
+        errors.push(
+          `${platform}: el token caducó y no se pudo renovar (${e instanceof Error ? e.message : "error desconocido"}). Reconecta la cuenta.`
+        );
+        await sql`UPDATE social_accounts SET status = 'expired' WHERE id = ${account.id}`;
+        continue;
+      }
+    }
+
+    let result: PublishResult;
+    try {
+      result = await provider.publish({
+        text: post.text,
+        kind: post.kind as PostKind,
+        media,
+        accessToken,
+        accountExternalId: account.external_id,
+      });
+    } catch (e) {
+      errors.push(`${platform}: ${e instanceof Error ? e.message : "error desconocido"}`);
+      continue;
+    }
+
+    if (result.manual) {
+      // Ej. stories de Instagram: la API no lo permite; se deja la nota
+      // de pasos manuales en el error y NO se marca como publicado.
+      const steps = (result.manualSteps ?? ["Publicación manual requerida."]).join(" ");
+      manualNotes.push(`${platform}: ${steps}`);
+      continue;
+    }
+    if (result.externalId) {
+      externalIds[platform] = result.externalId;
+      anyPublished = true;
+    }
+  }
+
+  if (manualNotes.length > 0 && !anyPublished && errors.length === 0) {
+    const note = `MANUAL: ${manualNotes.join(" ")}`;
+    await sql`UPDATE posts SET status = 'failed', error = ${note}, external_ids = ${JSON.stringify(externalIds)}::jsonb, updated_at = now() WHERE id = ${postId}`;
+    return { postId, outcome: "manual", error: note, manualSteps: manualNotes, externalIds };
+  }
+
+  if (errors.length > 0 && !anyPublished) {
+    const message = errors.join(" ");
+    await markFailed(sql, postId, message, externalIds);
+    return { postId, outcome: "failed", error: message, externalIds };
+  }
+
+  // Publicación parcial: al menos una plataforma publicó; el resto queda
+  // en el error para reintentarlo sin duplicar lo ya publicado.
+  const status = errors.length > 0 || manualNotes.length > 0 ? "failed" : "published";
+  const errorMsg =
+    errors.length > 0 || manualNotes.length > 0
+      ? [...errors, ...manualNotes.map((m) => `MANUAL: ${m}`)].join(" ")
+      : null;
+  if (anyPublished) {
+    await sql`UPDATE posts SET status = ${status}, published_at = now(), error = ${errorMsg}, external_ids = ${JSON.stringify(externalIds)}::jsonb, updated_at = now() WHERE id = ${postId}`;
+  } else {
+    await sql`UPDATE posts SET status = ${status}, error = ${errorMsg}, external_ids = ${JSON.stringify(externalIds)}::jsonb, updated_at = now() WHERE id = ${postId}`;
+  }
+  return {
+    postId,
+    outcome: anyPublished ? "published" : "failed",
+    externalIds,
+    error: errorMsg ?? undefined,
+    manualSteps: manualNotes.length > 0 ? manualNotes : undefined,
+  };
+}
+
+async function markFailed(
+  sql: NonNullable<ReturnType<typeof getSql>>,
+  postId: string,
+  message: string,
+  externalIds: Record<string, string> = {}
+): Promise<void> {
+  await sql`UPDATE posts SET status = 'failed', error = ${message}, external_ids = ${JSON.stringify(externalIds)}::jsonb, updated_at = now() WHERE id = ${postId}`;
+}
+
+/**
+ * Toma los posts programados, aprobados y vencidos (opcionalmente de una
+ * marca) y los publica. Es la función que ejecuta el endpoint
+ * POST /api/queue/run y el servidor MCP.
+ */
+export async function runDuePosts(brandId?: string): Promise<RunDueSummary> {
+  const sql = getSql();
+  if (!sql) {
+    return {
+      processed: 0,
+      published: 0,
+      failed: 0,
+      manual: 0,
+      skipped: 0,
+      results: [
+        {
+          postId: "",
+          outcome: "failed",
+          error: "Base de datos no configurada (DATABASE_URL).",
+        },
+      ],
+    };
+  }
+
+  const due = (
+    brandId
+      ? await sql`SELECT id FROM posts WHERE brand_id = ${brandId} AND status = 'scheduled' AND approved = true AND scheduled_at IS NOT NULL AND scheduled_at <= now() ORDER BY scheduled_at ASC`
+      : await sql`SELECT id FROM posts WHERE status = 'scheduled' AND approved = true AND scheduled_at IS NOT NULL AND scheduled_at <= now() ORDER BY scheduled_at ASC`
+  ) as { id: string }[];
+
+  const results: PublishOutcome[] = [];
+  for (const row of due) {
+    results.push(await publishPost(row.id));
+  }
+
+  return {
+    processed: results.length,
+    published: results.filter((r) => r.outcome === "published").length,
+    failed: results.filter((r) => r.outcome === "failed").length,
+    manual: results.filter((r) => r.outcome === "manual").length,
+    skipped: results.filter((r) => r.outcome === "skipped").length,
+    results,
+  };
+}
+
+export type { Post };

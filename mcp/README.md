@@ -1,0 +1,122 @@
+# Servidor MCP de Social Hub
+
+Servidor MCP (`social-hub-mcp`) que expone el centro de mando de redes sociales
+de Gonzalo Acuña a Claude, Muse, OpenClaw, Hermes y Gemini.
+
+El servidor **no habla con las redes sociales**: llama por HTTP a la API REST
+de la app Next.js (variable `SOCIAL_HUB_URL`) con el header
+`Authorization: Bearer MCP_TOKEN`. Toda la lógica de publicación, cifrado de
+tokens y aprobación vive en la app; el MCP es solo la puerta de entrada para
+los agentes.
+
+## Regla de oro
+
+**Nada se publica, envía ni programa sin aprobación explícita de Gonzalo.**
+Las herramientas `publish_post`, `reply_inbox` y `approve_post` exigen el
+parámetro `approved: true` (literal) y la app vuelve a verificarlo en el
+servidor (`lib/approval.ts`, devuelve 403 sin él). Todo lo que se crea nace
+como borrador (`approved=false`).
+
+## Herramientas (14)
+
+| Herramienta | Qué hace | ¿Exige aprobación? |
+|---|---|---|
+| `list_brands` | Lista las 4 marcas (ndg studio, PropMatch, Finple, marca personal) | No |
+| `list_accounts` | Cuentas conectadas de una marca y su estado | No |
+| `create_post` | Crea un borrador (nunca publica) | No (crea borrador) |
+| `list_posts` | Lista posts de una marca, opcionalmente por estado | No |
+| `update_post` | Edita un borrador o post programado | No |
+| `approve_post` | Aprueba un post (`approved=true`) | Sí, el parámetro es la aprobación |
+| `publish_post` | Publica un post ya aprobado | Sí (`approved: true`) |
+| `get_analytics` | Métricas por marca, plataforma y fecha | No |
+| `get_learnings` | Notas de aprendizaje guardadas de una marca | No |
+| `youtube_search` | Busca videos top de un tema | No |
+| `youtube_analyze` | Analiza un video a fondo (retención, miniatura, guion) | No |
+| `list_inbox` | Conversaciones del inbox de una cuenta | No |
+| `reply_inbox` | Envía una respuesta en una conversación | Sí (`approved: true`) |
+| `create_repurpose_job` | Genera piezas derivadas de un video/post (borradores) | No (crea borradores) |
+
+## Arranque local (stdio, recomendado)
+
+```bash
+cd mcp
+npm install
+npm run build
+SOCIAL_HUB_URL=http://localhost:3000 MCP_TOKEN=<tu-token> npm start
+```
+
+Con la app corriendo en otra terminal (`npm run dev` en la raíz), el servidor
+MCP responde por stdio. Es el modo que usan Claude Desktop, Claude Code,
+OpenClaw y Hermes en local.
+
+## Arranque remoto (HTTP)
+
+```bash
+cd mcp
+MCP_TRANSPORT=http MCP_PORT=3001 SOCIAL_HUB_URL=https://social-hub.vercel.app MCP_TOKEN=<tu-token> npm start
+```
+
+Levanta `POST /mcp` (protocolo MCP Streamable HTTP) en el puerto 3001.
+Es el modo para clientes que no pueden ejecutar un proceso local (p. ej.
+Gemini en la nube o un agente remoto). Protege el endpoint: el cliente debe
+enviar el mismo `MCP_TOKEN` que la app espera; sin token, la app rechaza las
+llamadas a su API.
+
+> En producción, sirve el endpoint detrás de HTTPS (Vercel, un VPS o un
+> túnel) y rota el `MCP_TOKEN` si se filtra. Nunca expongas el servidor MCP
+> en HTTP plano por internet.
+
+## Variables de entorno
+
+| Variable | Obligatoria | Valor por defecto | Descripción |
+|---|---|---|---|
+| `SOCIAL_HUB_URL` | No | `http://localhost:3000` | URL base de la app Next.js |
+| `MCP_TOKEN` | Sí en remoto | — | Token compartido con la app (`Authorization: Bearer`) |
+| `MCP_TRANSPORT` | No | `stdio` | `stdio` o `http` |
+| `MCP_PORT` | No | `3001` | Puerto del modo HTTP |
+
+## Smoke test
+
+Comprueba que el servidor arranca y lista sus herramientas sin necesidad de
+que la app esté corriendo (el listado no llama a la API):
+
+```bash
+cd mcp
+npm run build
+node /tmp/smoke-mcp.mjs
+```
+
+Salida esperada: `initialize OK` y `Herramientas listadas: 14` con los nombres
+de la tabla de arriba. El script de smoke test vive en `/tmp/smoke-mcp.mjs`
+(es efímero; si se borra, vuelve a crearlo: envía `initialize` y `tools/list`
+por stdio y cuenta las herramientas).
+
+## Desarrollo
+
+```bash
+npm run build   # compila TypeScript (strict) a dist/
+npm start       # node dist/index.js
+```
+
+El paquete es independiente de la app Next.js: tiene su propio
+`package.json` y `tsconfig.json` (el `tsconfig.json` de la raíz excluye
+`mcp/`). No edites el `package.json` ni el `tsconfig.json` de la raíz.
+
+## Suposiciones sobre la API de la app
+
+Las herramientas llaman a los endpoints documentados en `docs/CONEXION-MCP.md`.
+Dos detalles son suposiciones que la app debe confirmar:
+
+- `GET /api/posts?brand_id=&status=` no estaba en el contrato inicial de
+  endpoints; `list_posts` lo usa para listar la cola. Si la app no lo expone,
+  la herramienta devuelve el error HTTP de la app.
+- `GET /api/analytics` y `GET /api/learnings` aceptan filtros opcionales
+  (`from`, `to`, `platform`); si la app los ignora, simplemente devuelve
+  todo el rango disponible.
+
+## Límites
+
+Ver `../docs/LIMITES.md`: revisión de app de Meta, aprobación de TikTok
+Content Posting API, cuota de YouTube Data API (10,000 u/día), tier gratuito
+de X, revisión de LinkedIn, historias de Instagram manuales en v1 y que el
+MCP no crea cuentas ni pasa verificaciones por Gonzalo.
