@@ -11,30 +11,33 @@ los agentes.
 
 ## Regla de oro
 
-**Nada se publica, envía ni programa sin aprobación explícita de Gonzalo.**
-Las herramientas `publish_post`, `reply_inbox` y `approve_post` exigen el
-parámetro `approved: true` (literal) y la app vuelve a verificarlo en el
-servidor (`lib/approval.ts`, devuelve 403 sin él). Todo lo que se crea nace
-como borrador (`approved=false`).
+**El MCP solo lee y crea/edita borradores.** No existe ninguna herramienta
+para aprobar, programar, publicar ni enviar respuestas: eso lo hace Gonzalo
+en la web, con su sesión (`/login`). Si un agente intentara llamar esas rutas
+con `MCP_TOKEN`, la app responde 403 aunque mande `approved=true`
+(`middleware.ts`, `lib/approval.ts`). Si un agente edita un post ya aprobado,
+el post pierde la aprobación y vuelve a borrador.
 
-## Herramientas (14)
+## Herramientas (12)
 
-| Herramienta | Qué hace | ¿Exige aprobación? |
+| Herramienta | Qué hace | ¿Envía algo? |
 |---|---|---|
 | `list_brands` | Lista las 4 marcas (ndg studio, PropMatch, Finple, marca personal) | No |
-| `list_accounts` | Cuentas conectadas de una marca y su estado | No |
-| `create_post` | Crea un borrador (nunca publica) | No (crea borrador) |
+| `list_accounts` | Cuentas conectadas (de una marca o de todas) y su estado | No |
+| `create_post` | Crea un borrador; la fecha que pase queda como sugerencia | No |
 | `list_posts` | Lista posts de una marca, opcionalmente por estado | No |
-| `update_post` | Edita un borrador o post programado | No |
-| `approve_post` | Aprueba un post (`approved=true`) | Sí, el parámetro es la aprobación |
-| `publish_post` | Publica un post ya aprobado | Sí (`approved: true`) |
-| `get_analytics` | Métricas por marca, plataforma y fecha | No |
+| `update_post` | Edita un borrador (si estaba aprobado, pierde la aprobación) | No |
+| `get_analytics` | Métricas guardadas por marca | No |
 | `get_learnings` | Notas de aprendizaje guardadas de una marca | No |
-| `youtube_search` | Busca videos top de un tema | No |
-| `youtube_analyze` | Analiza un video a fondo (retención, miniatura, guion) | No |
+| `youtube_search` | Busca videos top de un tema (gasta cuota de YouTube) | No |
+| `youtube_analyze` | Analiza un video (métricas, título, guion adaptado) | No |
 | `list_inbox` | Conversaciones del inbox de una cuenta | No |
-| `reply_inbox` | Envía una respuesta en una conversación | Sí (`approved: true`) |
-| `create_repurpose_job` | Genera piezas derivadas de un video/post (borradores) | No (crea borradores) |
+| `draft_inbox_reply` | Deja un borrador de respuesta en un hilo; Gonzalo lo envía desde la web | No |
+| `create_repurpose_job` | Genera piezas derivadas de un video/post (borradores) | No |
+
+Se quitaron `approve_post`, `publish_post` y `reply_inbox` (revisión del
+3-dic-2026): un `approved: true` puesto por un agente no es la aprobación de
+una persona.
 
 ## Arranque local (stdio, recomendado)
 
@@ -56,11 +59,12 @@ cd mcp
 MCP_TRANSPORT=http MCP_PORT=3001 SOCIAL_HUB_URL=https://social-hub.vercel.app MCP_TOKEN=<tu-token> npm start
 ```
 
-Levanta `POST /mcp` (protocolo MCP Streamable HTTP) en el puerto 3001.
+Levanta `POST /mcp` (protocolo MCP Streamable HTTP) en `127.0.0.1:3001`.
 Es el modo para clientes que no pueden ejecutar un proceso local (p. ej.
-Gemini en la nube o un agente remoto). Protege el endpoint: el cliente debe
-enviar el mismo `MCP_TOKEN` que la app espera; sin token, la app rechaza las
-llamadas a su API.
+Gemini en la nube o un agente remoto). El endpoint exige
+`Authorization: Bearer <MCP_TOKEN>` (32+ caracteres; sin él no arranca) y por
+defecto solo escucha en la propia máquina; para exponerlo usa
+`MCP_HOST=0.0.0.0` detrás de HTTPS.
 
 > En producción, sirve el endpoint detrás de HTTPS (Vercel, un VPS o un
 > túnel) y rota el `MCP_TOKEN` si se filtra. Nunca expongas el servidor MCP
@@ -71,9 +75,10 @@ llamadas a su API.
 | Variable | Obligatoria | Valor por defecto | Descripción |
 |---|---|---|---|
 | `SOCIAL_HUB_URL` | No | `http://localhost:3000` | URL base de la app Next.js |
-| `MCP_TOKEN` | Sí en remoto | — | Token compartido con la app (`Authorization: Bearer`) |
+| `MCP_TOKEN` | Sí | — | Token de agente (32+ caracteres), el mismo que en la app. Protege también `/mcp` en modo HTTP |
 | `MCP_TRANSPORT` | No | `stdio` | `stdio` o `http` |
 | `MCP_PORT` | No | `3001` | Puerto del modo HTTP |
+| `MCP_HOST` | No | `127.0.0.1` | Interfaz del modo HTTP |
 
 ## Smoke test
 
@@ -86,7 +91,7 @@ npm run build
 node /tmp/smoke-mcp.mjs
 ```
 
-Salida esperada: `initialize OK` y `Herramientas listadas: 14` con los nombres
+Salida esperada: `initialize OK` y `Herramientas listadas: 12` con los nombres
 de la tabla de arriba. El script de smoke test vive en `/tmp/smoke-mcp.mjs`
 (es efímero; si se borra, vuelve a crearlo: envía `initialize` y `tools/list`
 por stdio y cuenta las herramientas).

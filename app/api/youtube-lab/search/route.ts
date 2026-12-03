@@ -61,12 +61,22 @@ export async function POST(request: Request) {
   const sql = getSql();
   if (!sql) return dbNotConfiguredResponse();
 
-  const body = (await request.json().catch(() => null)) as {
+  const raw = (await request.json().catch(() => null)) as {
     nicho?: string;
+    query?: string;
     maxResultados?: number;
+    max_results?: number;
     brand_id?: string | null;
   } | null;
-  if (!body?.nicho?.trim()) {
+  // La UI manda "query" y el MCP "nicho": se aceptan ambos nombres.
+  const body = raw
+    ? {
+        nicho: typeof raw.nicho === "string" ? raw.nicho : raw.query,
+        maxResultados: raw.maxResultados ?? raw.max_results,
+        brand_id: raw.brand_id,
+      }
+    : null;
+  if (typeof body?.nicho !== "string" || !body.nicho.trim()) {
     return Response.json(
       { error: "Falta nicho en el body." },
       { status: 400 }

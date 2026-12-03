@@ -1,7 +1,7 @@
 // Herramienta de repurposing: convertir un video o post largo en varias
 // piezas cortas (shorts, posts, carruseles) dentro de la misma marca.
 // Solo crea los borradores: cada pieza resultante sigue necesitando la
-// aprobación de Gonzalo antes de publicarse (ver publish.ts).
+// aprobación de Gonzalo en la web antes de publicarse.
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
@@ -11,7 +11,7 @@ import { jsonResult } from "../index.js";
 export function registerRepurposingTools(server: McpServer, client: HubClient): void {
   server.tool(
     "create_repurpose_job",
-    "Crea un trabajo de repurposing: a partir de un video largo o un post existente, genera varias piezas derivadas (shorts, posts, carruseles) como borradores dentro de la misma marca. El resultado es un trabajo en estado draft con la lista de piezas propuestas; ninguna pieza se publica sola: cada una necesita approve_post + publish_post con el 'sí' de Gonzalo.",
+    "Crea un trabajo de repurposing: a partir de un video largo o un post existente, genera varias piezas derivadas (shorts, posts, carruseles) como borradores dentro de la misma marca. El resultado es un trabajo en estado draft con la lista de piezas propuestas; ninguna pieza se publica sola: Gonzalo las revisa, aprueba y programa desde la web.",
     {
       brand_id: z.string().describe("ID de la marca (ver list_brands)."),
       source_kind: z

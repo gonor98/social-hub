@@ -1,8 +1,8 @@
-// Herramientas de publicaciones: crear borradores, listar, editar y aprobar.
-// NADA se publica desde aquí: create_post siempre crea un BORRADOR
-// (approved=false). Para que un post salga, Gonzalo debe aprobarlo
-// explícitamente con approve_post (approved=true) y luego publish_post
-// (mcp/src/tools/publish.ts) también con approved=true.
+// Herramientas de publicaciones: crear borradores, listarlos y editarlos.
+// NADA se aprueba ni se publica desde el MCP: create_post siempre crea un
+// BORRADOR (approved=false). Gonzalo lo revisa, lo aprueba y lo programa
+// desde la Cola de la web, con su sesión. La app rechaza con 403 cualquier
+// intento de un agente de aprobar, programar o publicar.
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
@@ -16,7 +16,7 @@ const kindSchema = z
 export function registerPostTools(server: McpServer, client: HubClient): void {
   server.tool(
     "create_post",
-    "Crea un post como BORRADOR (approved=false) dentro de una marca. Nunca publica nada: el borrador queda en la cola para que Gonzalo lo revise y lo apruebe. Verifica antes con list_accounts que las cuentas destino existan y estén conectadas. Las historias de Instagram en v1 son manuales: si kind es story, el post se crea para seguimiento manual, no se publica automático.",
+    "Crea un post como BORRADOR (approved=false) dentro de una marca. Nunca publica ni programa nada: el borrador queda en la Cola de la web para que Gonzalo lo revise, lo apruebe y lo programe con su sesión. Verifica antes con list_accounts que las cuentas destino existan y estén conectadas. Las historias de Instagram en v1 son manuales: si kind es story, el post se crea para seguimiento manual.",
     {
       brand_id: z.string().describe("ID de la marca (ver list_brands, p. ej. brand-ndg)."),
       account_ids: z
@@ -32,7 +32,7 @@ export function registerPostTools(server: McpServer, client: HubClient): void {
       scheduled_at: z
         .string()
         .optional()
-        .describe("Fecha y hora programada en ISO 8601 (opcional). El post queda en estado scheduled, pero sigue sin publicarse sin aprobación."),
+        .describe("Fecha y hora SUGERIDA en ISO 8601 (opcional). Se guarda en el borrador; el post solo se programa cuando Gonzalo lo aprueba en la web."),
     },
     async ({ brand_id, account_ids, kind, text, media_ids, scheduled_at }) =>
       jsonResult(
@@ -66,7 +66,7 @@ export function registerPostTools(server: McpServer, client: HubClient): void {
 
   server.tool(
     "update_post",
-    "Edita un borrador o post programado (texto, tipo, cuentas, medios o fecha programada). No cambia el estado de aprobación: si el post ya estaba aprobado y se edita, Gonzalo debe volver a aprobarlo con approve_post antes de publicar.",
+    "Edita un borrador (texto, tipo, cuentas, medios o fecha sugerida). Si el post ya estaba aprobado o programado y cambias algo, la app le quita la aprobación y lo regresa a borrador: Gonzalo tiene que volver a aprobarlo en la web. Un post publicado no se edita.",
     {
       id: z.string().describe("ID del post a editar."),
       text: z.string().optional().describe("Nuevo texto del post (opcional)."),
@@ -77,24 +77,9 @@ export function registerPostTools(server: McpServer, client: HubClient): void {
         .string()
         .nullable()
         .optional()
-        .describe("Nueva fecha programada en ISO 8601, o null para quitar la programación (opcional)."),
+        .describe("Nueva fecha sugerida en ISO 8601, o null para quitarla (opcional)."),
     },
     async ({ id, ...patch }) =>
       jsonResult(await client.request("PATCH", `/api/posts/${encodeURIComponent(id)}`, patch))
-  );
-
-  server.tool(
-    "approve_post",
-    "Aprueba un post (approved=true) para que pueda publicarse o programarse. SOLO debe llamarse cuando Gonzalo lo aprobó explícitamente en el chat o en la app: la aprobación es su 'sí', no una decisión del agente. La app registra la fecha de aprobación. Aprobar NO publica: después hay que llamar a publish_post, también con approved=true.",
-    {
-      id: z.string().describe("ID del post a aprobar."),
-      approved: z
-        .literal(true)
-        .describe("Debe ser exactamente true. Representa la aprobación explícita de Gonzalo. Sin este valor la herramienta no se ejecuta."),
-    },
-    async ({ id, approved }) =>
-      jsonResult(
-        await client.request("PATCH", `/api/posts/${encodeURIComponent(id)}`, { approved })
-      )
   );
 }

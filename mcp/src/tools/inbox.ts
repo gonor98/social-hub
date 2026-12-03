@@ -1,7 +1,8 @@
-// Herramientas de inbox: leer conversaciones y responder.
-// Leer es libre; RESPONDER exige aprobación explícita de Gonzalo
-// (approved=true), igual que publicar: un mensaje enviado es un envío real
-// y la app lo rechaza sin ese "sí" (lib/approval.ts).
+// Herramientas de inbox: leer conversaciones y dejar BORRADORES de respuesta.
+// El MCP nunca envía: comentarios y DMs nunca se automatizan. El agente deja
+// el borrador en el hilo (draft_reply) y Gonzalo lo revisa y lo envía desde
+// el Inbox de la web con su sesión. La app rechaza con 403 cualquier envío
+// de un agente aunque mande approved=true.
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
@@ -32,20 +33,16 @@ export function registerInboxTools(server: McpServer, client: HubClient): void {
   );
 
   server.tool(
-    "reply_inbox",
-    "Envía una respuesta en una conversación del inbox. SOLO debe llamarse cuando Gonzalo aprobó explícitamente el texto de la respuesta: el parámetro approved debe ser exactamente true y representa su 'sí'. Sin aprobación, la app rechaza el envío. El texto debe estar en el idioma del contacto y no prometer nada que Gonzalo no haya confirmado (precios, fechas, entregas).",
+    "draft_inbox_reply",
+    "Guarda un BORRADOR de respuesta en una conversación del inbox. No envía nada: Gonzalo lo ve precargado en el Inbox de la web, lo corrige si hace falta y él da el clic de enviar. El texto debe estar en el idioma del contacto y no prometer nada que Gonzalo no haya confirmado (precios, fechas, entregas). Pasa text vacío para borrar el borrador.",
     {
       thread_id: z.string().describe("ID de la conversación (ver list_inbox)."),
-      text: z.string().min(1).describe("Texto exacto de la respuesta a enviar."),
-      approved: z
-        .literal(true)
-        .describe("Debe ser exactamente true. Representa la aprobación explícita de Gonzalo para enviar esta respuesta. Sin este valor la herramienta no se ejecuta."),
+      text: z.string().max(5000).describe("Texto propuesto de la respuesta (borrador)."),
     },
-    async ({ thread_id, text, approved }) =>
+    async ({ thread_id, text }) =>
       jsonResult(
-        await client.request("POST", `/api/inbox/${encodeURIComponent(thread_id)}/reply`, {
-          text,
-          approved,
+        await client.request("PATCH", `/api/inbox/${encodeURIComponent(thread_id)}`, {
+          draft_reply: text,
         })
       )
   );
