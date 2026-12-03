@@ -83,7 +83,8 @@ export const PROVIDERS: Record<Platform, Provider> = {
 };
 
 export function isSupportedProvider(value: string): value is Platform {
-  return value in PROVIDERS;
+  // hasOwnProperty, no "in": "constructor" o "toString" no son proveedores.
+  return Object.prototype.hasOwnProperty.call(PROVIDERS, value);
 }
 
 export function getProvider(platform: Platform): Provider {

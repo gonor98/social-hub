@@ -4,6 +4,7 @@
 //   token de larga duración vigente (ver lib/connectors/meta.ts).
 
 import { NextRequest, NextResponse } from "next/server";
+import { requireOwner } from "@/lib/auth";
 import { decryptToken, encryptToken } from "@/lib/crypto";
 import { dbNotConfiguredResponse, getSql } from "@/lib/db";
 import { refreshLongLivedToken } from "@/lib/connectors/meta";
@@ -36,9 +37,11 @@ export async function GET(
 }
 
 export async function PATCH(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: { id: string } }
 ) {
+  const denied = await requireOwner(request);
+  if (denied) return denied;
   const sql = getSql();
   if (!sql) return dbNotConfiguredResponse();
   const rows = (await sql`SELECT id, platform, encrypted_access_token, encrypted_refresh_token FROM social_accounts WHERE id = ${params.id}`) as AccountRow[];
