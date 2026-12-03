@@ -1,5 +1,6 @@
 import { dbNotConfiguredResponse, getSql } from "../../../../lib/db";
-import { approvalErrorResponse } from "../../../../lib/approval";
+import { getPrincipal, requireOwner } from "../../../../lib/auth";
+import { deniedResponse, planPostPatch } from "../../../../lib/approval";
 import type { Post, PostKind, PostStatus } from "../../../../lib/types";
 
 function parseJsonArray(value: unknown): string[] {
@@ -45,6 +46,7 @@ function rowToPost(row: Record<string, unknown>): Post {
     published_at: row.published_at ? String(row.published_at) : null,
     approved: row.approved === true,
     approved_at: row.approved_at ? String(row.approved_at) : null,
+    approved_by: row.approved_by ? String(row.approved_by) : null,
     external_ids: parseJsonRecord(row.external_ids),
     error: row.error ? String(row.error) : null,
     created_at: String(row.created_at),
@@ -76,13 +78,13 @@ export async function GET(
 }
 
 /**
- * PATCH /api/posts/[id] — aprobar y/o programar (o editar un borrador).
- * - { approved: true } marca aprobación con fecha.
- * - { status: "scheduled", scheduled_at, approved: true } programa el post.
- *   Programar SIN approved=true se rechaza con 403: nada se publica sin
- *   el "sí" explícito de Gonzalo.
- * - { status: "draft" } vuelve un post programado a borrador.
- * - { text?, kind?, account_ids?, media_ids? } edita un borrador.
+ * PATCH /api/posts/[id] — editar, aprobar o programar (reglas en
+ * lib/approval.ts planPostPatch).
+ * - { approved: true } y { status: "scheduled", scheduled_at } solo con la
+ *   sesión de Gonzalo; un agente recibe 403 aunque mande approved=true.
+ * - { status: "draft" } o { approved: false } desprograma / quita aprobación.
+ * - { text?, kind?, account_ids?, media_ids?, scheduled_at? } edita; si el
+ *   post estaba aprobado, pierde la aprobación y vuelve a borrador.
  */
 export async function PATCH(
   req: Request,
@@ -100,55 +102,47 @@ export async function PATCH(
   } catch {
     return Response.json({ error: "Cuerpo JSON inválido." }, { status: 400 });
   }
-  const current = rowToPost(existing);
-  const wantsSchedule = body.status === "scheduled";
-  const wantsApprove = body.approved === true;
-  if (wantsSchedule && !wantsApprove && !current.approved) {
-    return approvalErrorResponse();
+  if (!body || typeof body !== "object") {
+    return Response.json({ error: "Cuerpo JSON inválido." }, { status: 400 });
   }
-  const scheduledRaw =
-    typeof body.scheduled_at === "string" && body.scheduled_at.trim() !== ""
-      ? body.scheduled_at
-      : current.scheduled_at;
-  const nextStatus: PostStatus =
-    body.status === "scheduled" || body.status === "draft"
-      ? (body.status as PostStatus)
-      : current.status;
-  const nextText = typeof body.text === "string" ? body.text : current.text;
-  const nextKind =
-    typeof body.kind === "string" ? (body.kind as PostKind) : current.kind;
-  const nextAccountIds =
-    body.account_ids !== undefined
-      ? parseJsonArray(body.account_ids)
-      : current.account_ids;
-  const nextMediaIds =
-    body.media_ids !== undefined
-      ? parseJsonArray(body.media_ids)
-      : current.media_ids;
-  const nextApproved = wantsApprove ? true : current.approved;
-  const nextApprovedAt = wantsApprove
-    ? new Date().toISOString()
-    : current.approved_at;
-  const nextScheduledAt = nextStatus === "scheduled" ? scheduledRaw : null;
+  const decision = planPostPatch(
+    rowToPost(existing),
+    body,
+    await getPrincipal(req.headers),
+    new Date().toISOString()
+  );
+  if (!decision.ok) return deniedResponse(decision);
+  const next = decision.plan;
+  // La condición sobre updated_at evita pisar un cambio concurrente (p. ej.
+  // que la cola lo esté publicando justo ahora).
   const rows = (await sql`
     UPDATE posts
-    SET kind = ${nextKind}, text = ${nextText},
-        account_ids = ${JSON.stringify(nextAccountIds)}::jsonb,
-        media_ids = ${JSON.stringify(nextMediaIds)}::jsonb,
-        status = ${nextStatus}, scheduled_at = ${nextScheduledAt},
-        approved = ${nextApproved}, approved_at = ${nextApprovedAt},
+    SET kind = ${next.kind}, text = ${next.text},
+        account_ids = ${JSON.stringify(next.account_ids)}::jsonb,
+        media_ids = ${JSON.stringify(next.media_ids)}::jsonb,
+        status = ${next.status}, scheduled_at = ${next.scheduled_at},
+        approved = ${next.approved}, approved_at = ${next.approved_at},
+        approved_by = ${next.approved_by},
         updated_at = now()
-    WHERE id = ${params.id}
+    WHERE id = ${params.id} AND status NOT IN ('publishing', 'published')
     RETURNING *
   `) as Record<string, unknown>[];
+  if (!rows[0]) {
+    return Response.json(
+      { error: "El post cambió de estado (se está publicando o ya se publicó)." },
+      { status: 409 }
+    );
+  }
   return Response.json({ post: rowToPost(rows[0]) });
 }
 
-/** DELETE /api/posts/[id] — eliminar un post (borrador o programado). */
+/** DELETE /api/posts/[id] — eliminar un post (solo Gonzalo). */
 export async function DELETE(
-  _req: Request,
+  req: Request,
   { params }: { params: { id: string } }
 ) {
+  const denied = await requireOwner(req);
+  if (denied) return denied;
   const sql = getSql();
   if (!sql) return dbNotConfiguredResponse();
   const existing = await findPost(sql, params.id);

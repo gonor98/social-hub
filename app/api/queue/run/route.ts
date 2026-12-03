@@ -1,33 +1,41 @@
-// POST /api/queue/run — ejecuta runDuePosts: publica los posts
-// programados, aprobados y vencidos (opcionalmente de una marca).
-// Protección: si MCP_TOKEN está configurado, exige
-// Authorization: Bearer <MCP_TOKEN>. Sin MCP_TOKEN configurado, el
-// endpoint queda abierto en local; configúralo siempre en Vercel.
-// La aprobación sigue siendo obligatoria: runDuePosts solo toma posts con
-// approved=true en la base de datos.
-// Cuerpo opcional: { "brandId": "..." }
+// /api/queue/run — ejecuta runDuePosts: publica los posts programados,
+// aprobados por Gonzalo (approved_by='owner') y vencidos.
+// Quién puede correrlo:
+//   - Gonzalo con su sesión (POST, cuerpo opcional { "brandId": "..." }).
+//   - El cron con Authorization: Bearer <CRON_SECRET> (GET para Vercel Cron,
+//     o POST). Query opcional ?brand_id=.
+// Los agentes (MCP_TOKEN) NO pueden: el middleware y esta ruta los rechazan.
+// Esto no aprueba nada: solo publica lo que Gonzalo ya aprobó.
 
 import { NextRequest, NextResponse } from "next/server";
+import { getPrincipal } from "@/lib/auth";
 import { dbNotConfiguredResponse, getSql } from "@/lib/db";
-import { getEnv } from "@/lib/env";
 import { runDuePosts } from "@/lib/publish";
 
-export async function POST(request: NextRequest) {
-  const mcpToken = getEnv("MCP_TOKEN");
-  if (mcpToken) {
-    const auth = request.headers.get("authorization") ?? "";
-    if (auth !== `Bearer ${mcpToken}`) {
-      return NextResponse.json(
-        { error: "No autorizado. Falta o no coincide el token MCP." },
-        { status: 401 }
-      );
-    }
+async function run(request: NextRequest, brandId: string | undefined) {
+  const principal = await getPrincipal(request.headers);
+  if (principal !== "owner" && principal !== "cron") {
+    return NextResponse.json(
+      {
+        error:
+          principal === null
+            ? "No autorizado: sesión de Gonzalo o Bearer CRON_SECRET."
+            : "Los agentes no pueden correr la cola de publicación.",
+      },
+      { status: principal === null ? 401 : 403 }
+    );
   }
   if (!getSql()) return dbNotConfiguredResponse();
+  return NextResponse.json(await runDuePosts(brandId));
+}
 
+export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => null)) as {
     brandId?: string;
   } | null;
-  const summary = await runDuePosts(body?.brandId);
-  return NextResponse.json(summary);
+  return run(request, body?.brandId ?? request.nextUrl.searchParams.get("brand_id") ?? undefined);
+}
+
+export async function GET(request: NextRequest) {
+  return run(request, request.nextUrl.searchParams.get("brand_id") ?? undefined);
 }

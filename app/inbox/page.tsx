@@ -97,9 +97,9 @@ export default function InboxPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ body: reply, approved: true }),
       });
-      const data = (await res.json()) as { error?: string };
+      const data = (await res.json()) as { error?: string; sent?: boolean; note?: string };
       if (!res.ok) throw new Error(data.error ?? `Error ${res.status}`);
-      setNotice("Respuesta enviada.");
+      setNotice(data.sent ? "Respuesta enviada." : (data.note ?? "Respuesta guardada: envíala manualmente."));
       setReply("");
       setApproved(false);
     } catch (e) {
@@ -215,7 +215,11 @@ export default function InboxPage() {
               {threads.map((t) => (
                 <li key={t.id}>
                   <button
-                    onClick={() => setSelectedId(t.id)}
+                    onClick={() => {
+                      setSelectedId(t.id);
+                      setReply(t.draft_reply ?? "");
+                      setApproved(false);
+                    }}
                     className={`w-full rounded-lg border p-3 text-left text-sm ${
                       selectedId === t.id
                         ? "border-stone-900 bg-white"

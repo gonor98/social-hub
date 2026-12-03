@@ -1,22 +1,29 @@
 import { randomUUID } from "crypto";
 import { NextRequest } from "next/server";
-import { approvalErrorResponse, assertApproved } from "@/lib/approval";
+import { requireOwnerApproval } from "@/lib/approval";
 import { dbNotConfiguredResponse, getSql } from "@/lib/db";
 import { sendInboxReply } from "@/lib/inbox-reply";
+import type { Platform } from "@/lib/types";
 
 // POST /api/inbox/[id]/reply — { body, approved: true }.
-// Exige aprobación explícita de Gonzalo. Guarda la respuesta y, cuando la
-// plataforma lo permite en v1, la envía; si no, la devuelve como manual.
+// Solo Gonzalo, con su sesión, desde el Inbox de la web: es él quien da el
+// clic final. Un agente recibe 403 aunque mande approved=true; los agentes
+// dejan un borrador con PATCH /api/inbox/[id] { draft_reply }.
+// Guarda la respuesta y, cuando la plataforma lo permite en v1, la envía; si
+// no, la devuelve como manual para copiar y pegar.
 export async function POST(
   req: NextRequest,
   { params }: { params: { id: string } }
 ) {
+  const payload = (await req.json().catch(() => null)) as {
+    body?: unknown;
+    approved?: boolean;
+  } | null;
+  const denied = await requireOwnerApproval(req, payload);
+  if (denied) return denied;
   const sql = getSql();
   if (!sql) return dbNotConfiguredResponse();
-  const payload = (await req.json()) as { body?: string; approved?: boolean };
-  const check = assertApproved(payload);
-  if (!check.ok) return approvalErrorResponse();
-  const text = (payload.body ?? "").trim();
+  const text = typeof payload?.body === "string" ? payload.body.trim() : "";
   if (!text) {
     return Response.json(
       { error: "El texto de la respuesta está vacío." },
@@ -32,7 +39,7 @@ export async function POST(
   const result = await sendInboxReply({
     threadId: params.id,
     accountId: threads[0].account_id,
-    platform: threads[0].platform as never,
+    platform: threads[0].platform as Platform,
     text,
   });
   const messageId = randomUUID();
@@ -42,7 +49,7 @@ export async function POST(
   `;
   await sql`
     UPDATE inbox_threads
-    SET last_message = ${text}, unread = false, updated_at = now()
+    SET last_message = ${text}, unread = false, draft_reply = NULL, updated_at = now()
     WHERE id = ${params.id}
   `;
   return Response.json({

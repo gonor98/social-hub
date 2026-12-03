@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
+import { getPrincipal } from "../../../lib/auth";
+import { deniedResponse, planPostCreate } from "../../../lib/approval";
 import { dbNotConfiguredResponse, getSql } from "../../../lib/db";
 import type { Post, PostKind, PostStatus } from "../../../lib/types";
-
-const KINDS: PostKind[] = ["post", "carousel", "story", "short", "video"];
 
 function parseJsonArray(value: unknown): string[] {
   if (Array.isArray(value)) return value.map(String);
@@ -47,6 +47,7 @@ function rowToPost(row: Record<string, unknown>): Post {
     published_at: row.published_at ? String(row.published_at) : null,
     approved: row.approved === true,
     approved_at: row.approved_at ? String(row.approved_at) : null,
+    approved_by: row.approved_by ? String(row.approved_by) : null,
     external_ids: parseJsonRecord(row.external_ids),
     error: row.error ? String(row.error) : null,
     created_at: String(row.created_at),
@@ -80,9 +81,10 @@ export async function GET(req: Request) {
 /**
  * POST /api/posts — crear borrador.
  * Body: { brand_id, kind, text?, account_ids?, media_ids?, scheduled_at?,
- *   approved? }. Todo nace borrador (approved=false). Solo si la petición
- * trae approved=true Y scheduled_at, el post queda programado; en cualquier
- * otro caso queda como borrador aunque traiga fecha.
+ *   approved? }. Todo nace borrador (approved=false). Solo la sesión de
+ * Gonzalo puede crear un post aprobado (y programado si trae fecha); un
+ * agente que mande approved=true recibe 403. La fecha que proponga un agente
+ * se guarda como sugerencia en el borrador, sin programarlo.
  */
 export async function POST(req: Request) {
   const sql = getSql();
@@ -93,45 +95,35 @@ export async function POST(req: Request) {
   } catch {
     return Response.json({ error: "Cuerpo JSON inválido." }, { status: 400 });
   }
+  if (!body || typeof body !== "object") {
+    return Response.json({ error: "Cuerpo JSON inválido." }, { status: 400 });
+  }
   const brandId = typeof body.brand_id === "string" ? body.brand_id : "";
   if (!brandId) {
     return Response.json({ error: "brand_id es obligatorio." }, { status: 400 });
   }
-  const kind =
-    typeof body.kind === "string" && (KINDS as string[]).includes(body.kind)
-      ? (body.kind as PostKind)
-      : "post";
+  const decision = planPostCreate(
+    await getPrincipal(req.headers),
+    body,
+    new Date().toISOString()
+  );
+  if (!decision.ok) return deniedResponse(decision);
+  const { plan } = decision;
   const text = typeof body.text === "string" ? body.text : "";
   const accountIds = parseJsonArray(body.account_ids);
   const mediaIds = parseJsonArray(body.media_ids);
-  const scheduledRaw =
-    typeof body.scheduled_at === "string" && body.scheduled_at.trim() !== ""
-      ? body.scheduled_at
-      : null;
-  const wantsSchedule = scheduledRaw !== null;
-  const approved = body.approved === true;
-  if (wantsSchedule && !approved) {
-    return Response.json(
-      {
-        error:
-          "Para programar un post se requiere aprobación explícita de Gonzalo (approved=true). Se puede guardar como borrador sin aprobar.",
-      },
-      { status: 403 }
-    );
-  }
   const id = `post-${randomUUID()}`;
-  const status: PostStatus = wantsSchedule && approved ? "scheduled" : "draft";
-  const scheduledAt = status === "scheduled" ? scheduledRaw : null;
-  const approvedAt = approved ? new Date().toISOString() : null;
   try {
     const rows = (await sql`
-      INSERT INTO posts (id, brand_id, account_ids, kind, text, media_ids, status, scheduled_at, approved, approved_at)
-      VALUES (${id}, ${brandId}, ${JSON.stringify(accountIds)}::jsonb, ${kind}, ${text}, ${JSON.stringify(mediaIds)}::jsonb, ${status}, ${scheduledAt}, ${approved}, ${approvedAt})
+      INSERT INTO posts (id, brand_id, account_ids, kind, text, media_ids, status, scheduled_at, approved, approved_at, approved_by)
+      VALUES (${id}, ${brandId}, ${JSON.stringify(accountIds)}::jsonb, ${plan.kind}, ${text}, ${JSON.stringify(mediaIds)}::jsonb, ${plan.status}, ${plan.scheduled_at}, ${plan.approved}, ${plan.approved_at}, ${plan.approved_by})
       RETURNING *
     `) as Record<string, unknown>[];
     return Response.json({ post: rowToPost(rows[0]) }, { status: 201 });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : "Error al crear el post.";
-    return Response.json({ error: msg }, { status: 500 });
+  } catch {
+    return Response.json(
+      { error: "No se pudo crear el post (¿existe la marca? ¿aplicaste db/schema.sql?)." },
+      { status: 500 }
+    );
   }
 }

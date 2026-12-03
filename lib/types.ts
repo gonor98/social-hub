@@ -65,6 +65,8 @@ export interface Post {
   /** Nada se publica sin aprobación explícita de Gonzalo. */
   approved: boolean;
   approved_at: string | null;
+  /** Quién aprobó: solo "owner" (sesión de Gonzalo) permite publicar. */
+  approved_by: string | null;
   external_ids: Record<string, string>;
   error: string | null;
   created_at: string;
@@ -99,6 +101,8 @@ export interface InboxThread {
   last_message: string;
   unread: boolean;
   needs_follow_up: boolean;
+  /** Borrador de respuesta (lo dejan los agentes; Gonzalo lo revisa y envía). */
+  draft_reply?: string | null;
   updated_at: string;
   messages?: InboxMessage[];
 }

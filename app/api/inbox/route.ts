@@ -19,14 +19,14 @@ export async function GET(req: NextRequest) {
   if (accountId) {
     threads = (await sql`
       SELECT id, account_id, platform, contact_name, contact_handle,
-             last_message, unread, needs_follow_up, updated_at
+             last_message, unread, needs_follow_up, draft_reply, updated_at
       FROM inbox_threads WHERE account_id = ${accountId}
       ORDER BY updated_at DESC
     `) as InboxThread[];
   } else {
     threads = (await sql`
       SELECT t.id, t.account_id, t.platform, t.contact_name, t.contact_handle,
-             t.last_message, t.unread, t.needs_follow_up, t.updated_at
+             t.last_message, t.unread, t.needs_follow_up, t.draft_reply, t.updated_at
       FROM inbox_threads t
       JOIN social_accounts a ON a.id = t.account_id
       WHERE a.brand_id = ${brandId}

@@ -51,6 +51,8 @@ CREATE TABLE IF NOT EXISTS posts (
   published_at TIMESTAMPTZ,
   approved BOOLEAN NOT NULL DEFAULT FALSE,
   approved_at TIMESTAMPTZ,
+  -- Quién aprobó. Solo 'owner' (sesión de Gonzalo) publica; ver lib/approval.ts.
+  approved_by TEXT,
   external_ids JSONB NOT NULL DEFAULT '{}'::jsonb,
   error TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -68,6 +70,8 @@ CREATE TABLE IF NOT EXISTS inbox_threads (
   needs_follow_up BOOLEAN NOT NULL DEFAULT FALSE,
   -- Id externo del comentario/mensaje en la plataforma (para responder vía API).
   external_thread_id TEXT,
+  -- Borrador de respuesta que deja un agente; solo Gonzalo lo envía.
+  draft_reply TEXT,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -136,6 +140,12 @@ CREATE TABLE IF NOT EXISTS repurpose_jobs (
   status TEXT NOT NULL DEFAULT 'draft',
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Revisión 2026-12-03 (idempotente): para bases creadas con la v1.
+-- Los posts aprobados antes de esta revisión quedan sin approved_by y la cola
+-- NO los publica hasta que Gonzalo los vuelva a aprobar desde la web.
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS approved_by TEXT;
+ALTER TABLE inbox_threads ADD COLUMN IF NOT EXISTS draft_reply TEXT;
 
 -- Marcas iniciales de Gonzalo (se crean también desde la UI).
 INSERT INTO brands (id, name, slug, color, description) VALUES

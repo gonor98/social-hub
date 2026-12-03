@@ -1,8 +1,9 @@
 // Procesador de la cola de publicación.
-// Solo publica posts con status="scheduled", approved=true y
-// scheduled_at vencido. Nada se publica sin aprobación explícita de
-// Gonzalo: la aprobación vive en posts.approved (la fija la UI/flujo de
-// aprobación, no este procesador). Cada intento actualiza status,
+// Solo publica posts con status="scheduled", approved=true,
+// approved_by='owner' y scheduled_at vencido. Nada se publica sin
+// aprobación explícita de Gonzalo: la aprobación vive en posts.approved +
+// posts.approved_by y solo la fija su sesión (lib/approval.ts), nunca un
+// agente ni este procesador. Cada intento actualiza status,
 // external_ids y error en la base de datos; los errores de la API se
 // guardan tal cual (sin tokens) para que se vean en la cola.
 
@@ -28,6 +29,7 @@ interface PostRow {
   published_at: string | null;
   approved: boolean;
   approved_at: string | null;
+  approved_by: string | null;
   external_ids: unknown;
   error: string | null;
 }
@@ -121,11 +123,11 @@ export async function publishPost(postId: string): Promise<PublishOutcome> {
   if (!post) {
     return { postId, outcome: "failed", error: "Post no encontrado." };
   }
-  if (!post.approved) {
+  if (!post.approved || post.approved_by !== "owner") {
     return {
       postId,
       outcome: "skipped",
-      error: "El post no tiene approved=true. Nada se publica sin aprobación explícita de Gonzalo.",
+      error: "El post no está aprobado por Gonzalo (approved_by='owner'). Nada se publica sin su aprobación desde la web.",
     };
   }
   if (post.status === "published") {
@@ -163,7 +165,15 @@ export async function publishPost(postId: string): Promise<PublishOutcome> {
     return { postId, outcome: "failed", error: "Las cuentas asignadas no existen o fueron desconectadas." };
   }
 
-  await sql`UPDATE posts SET status = 'publishing', updated_at = now() WHERE id = ${postId}`;
+  // Toma el post de forma atómica: si otra ejecución (cron y dueño a la vez)
+  // ya lo está publicando, esta no lo duplica.
+  const claimed = (await sql`UPDATE posts SET status = 'publishing', updated_at = now()
+    WHERE id = ${postId} AND status NOT IN ('publishing', 'published')
+      AND approved = true AND approved_by = 'owner'
+    RETURNING id`) as { id: string }[];
+  if (claimed.length === 0) {
+    return { postId, outcome: "skipped", error: "El post ya se está publicando o cambió de estado." };
+  }
 
   const externalIds = asRecord(post.external_ids);
   const errors: string[] = [];
@@ -172,6 +182,8 @@ export async function publishPost(postId: string): Promise<PublishOutcome> {
 
   for (const account of accountRows) {
     const platform = account.platform as Platform;
+    // Reintento de una publicación parcial: no duplicar donde ya salió.
+    if (externalIds[platform]) continue;
     const provider = getProvider(platform);
     if (!account.encrypted_access_token) {
       errors.push(`${platform}: cuenta desconectada (sin token).`);
@@ -306,8 +318,8 @@ export async function runDuePosts(brandId?: string): Promise<RunDueSummary> {
 
   const due = (
     brandId
-      ? await sql`SELECT id FROM posts WHERE brand_id = ${brandId} AND status = 'scheduled' AND approved = true AND scheduled_at IS NOT NULL AND scheduled_at <= now() ORDER BY scheduled_at ASC`
-      : await sql`SELECT id FROM posts WHERE status = 'scheduled' AND approved = true AND scheduled_at IS NOT NULL AND scheduled_at <= now() ORDER BY scheduled_at ASC`
+      ? await sql`SELECT id FROM posts WHERE brand_id = ${brandId} AND status = 'scheduled' AND approved = true AND approved_by = 'owner' AND scheduled_at IS NOT NULL AND scheduled_at <= now() ORDER BY scheduled_at ASC`
+      : await sql`SELECT id FROM posts WHERE status = 'scheduled' AND approved = true AND approved_by = 'owner' AND scheduled_at IS NOT NULL AND scheduled_at <= now() ORDER BY scheduled_at ASC`
   ) as { id: string }[];
 
   const results: PublishOutcome[] = [];
