@@ -44,17 +44,16 @@ actualiza este documento.
 - Fuente: documentación de cuota de YouTube Data API v3
   (developers.google.com/youtube/v3/getting-started#quota).
 
-### X: tier gratuito muy limitado
+### X: la API ya no es gratis (apagado por defecto)
 
-- El tier gratuito de X (Free) permite publicar y leer, pero con
-  **límites mensuales muy bajos** (del orden de decenas de posts y pocas
-  lecturas al mes). Es acceso inmediato, sin revisión, pero no alcanza
-  para publicar a diario.
-- En v1, Social Hub publica en X dentro del límite gratuito y deja el
-  resto en borrador. Si Gonzalo quiere publicar a diario en X, hay que
-  valorar el tier básico de pago.
-- Fuente: X Developer Portal, página de precios y límites
-  (developer.x.com/en/docs/x-api/getting-started).
+- Desde el 6-feb-2026 la API de X es de **pago por uso**: ~US$0.015 por
+  post, US$0.20 si el post lleva un link, y leer el perfil también cobra. El
+  tier gratuito ya no existe para cuentas nuevas
+  (docs.x.com/x-api/getting-started/pricing). La v1 decía "1.500 posts/mes
+  gratis"; eso ya no es cierto.
+- Como la regla es $0, el conector de X está **apagado** hasta que Gonzalo
+  ponga `X_PAID_API_OK=true`. Mientras, X se publica a mano desde la app.
+- El radar del 29-nov-2026 ya lista "API de X" como choque con las reglas.
 
 ### LinkedIn: revisión para publicar como organización
 

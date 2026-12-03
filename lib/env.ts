@@ -18,6 +18,9 @@ export const ENV_DOCS: Record<string, string> = {
   DATABASE_URL: "Postgres (Neon, plan gratuito) para persistencia.",
   ENCRYPTION_KEY: "Clave de 32 bytes en hex para cifrar tokens OAuth.",
   NEXT_PUBLIC_APP_URL: "URL pública de la app en Vercel.",
+  OWNER_PASSWORD: "Contraseña de Gonzalo para /login (12+ caracteres). Solo su sesión aprueba, publica y responde.",
+  SESSION_SECRET: "Firma de la cookie de sesión (32+ caracteres). Cambiarla cierra todas las sesiones.",
+  CRON_SECRET: "Bearer del cron que corre /api/queue/run (32+ caracteres, distinto de MCP_TOKEN).",
   META_APP_ID: "App de Meta (developers.facebook.com) para Instagram/Facebook.",
   META_APP_SECRET: "Secreto de la app de Meta.",
   TIKTOK_CLIENT_KEY: "App de TikTok for Developers (Content Posting API).",
@@ -27,6 +30,8 @@ export const ENV_DOCS: Record<string, string> = {
   YOUTUBE_API_KEY: "API key restringida a YouTube Data API v3 (Laboratorio).",
   YOUTUBE_REFRESH_TOKEN:
     "Refresh token OAuth del dueño del canal (youtube.readonly + yt-analytics.readonly).",
+  YOUTUBE_PRIVACY_STATUS:
+    "private (por defecto), unlisted o public. Privacidad con la que se suben los videos.",
   META_AD_ACCOUNT_ID: "ID de la cuenta de anuncios de Meta para el gasto.",
   GOOGLE_ADS_DEVELOPER_TOKEN: "Token de desarrollador de Google Ads API.",
   GOOGLE_ADS_CLIENT_ID: "OAuth de Google Cloud para Google Ads.",
@@ -36,11 +41,14 @@ export const ENV_DOCS: Record<string, string> = {
   GA4_PROPERTY_ID: "ID de la propiedad de Google Analytics 4.",
   GA4_SERVICE_ACCOUNT_JSON:
     "JSON de la cuenta de servicio con acceso a GA4 (o usa OAuth).",
+  X_PAID_API_OK:
+    "true solo si Gonzalo acepta pagar la API de X (pago por uso desde feb-2026). Por defecto apagado.",
   X_CLIENT_ID: "App de X (Twitter) Developer Portal.",
   X_CLIENT_SECRET: "Secreto de la app de X.",
   LINKEDIN_CLIENT_ID: "App de LinkedIn Developers.",
   LINKEDIN_CLIENT_SECRET: "Secreto de la app de LinkedIn.",
   DATADOG_API_KEY:
     "Opcional. Solo salud del propio sistema (monitoreo de infra), NO métricas sociales.",
-  MCP_TOKEN: "Token compartido para proteger el endpoint MCP remoto.",
+  MCP_TOKEN:
+    "Token de los agentes (32+ caracteres): solo leen y crean/editan borradores. Protege también /mcp en modo HTTP.",
 };

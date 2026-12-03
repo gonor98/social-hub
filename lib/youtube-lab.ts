@@ -23,10 +23,9 @@
 //      existen, si hay miniatura HD) y lo que se infiere del título y el
 //      snippet. No hay visión por computador en la v1: nadie ha "visto" la
 //      miniatura; no se afirma que tenga rostro, texto o contraste.
-//   3. TRANSCRIPCIÓN: intento best-effort contra el endpoint de subtítulos
-//      de YouTube (timedtext) con el videoId. Si el video no tiene
-//      subtítulos (ni automáticos), el resumen es null y se dice claro.
-//      No se inventa ninguna transcripción.
+//   3. TRANSCRIPCIÓN: apagada desde la revisión 2026-12-03 (usaba el
+//      endpoint no oficial timedtext; regla: solo APIs oficiales). El
+//      resumen es null y se dice claro. No se inventa ninguna transcripción.
 //   4. No se hace scraping de youtube.com: todo sale de la API oficial.
 //
 // Credenciales: YOUTUBE_API_KEY — API key de Google Cloud restringida a
@@ -251,57 +250,19 @@ export function retentionProxyText(
   );
 }
 
-function stripXmlTags(text: string): string {
-  return text
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
 /**
- * Resumen de transcripción, best-effort, vía el endpoint de subtítulos de
- * YouTube (timedtext). Intenta español y luego inglés. Devuelve null si el
- * video no tiene subtítulos (ni automáticos): en ese caso NO se inventa
- * ningún resumen. El resumen es un extracto real de los subtítulos, no una
- * paráfrasis generada: primeros ~1,200 caracteres + conteo de palabras.
+ * Resumen de transcripción: APAGADO (revisión 2026-12-03).
+ * La v1 leía video.google.com/timedtext, un endpoint que no es parte de la
+ * YouTube Data API ni está documentado; la regla del dueño es "solo APIs
+ * oficiales". La API oficial (captions.download) solo sirve con OAuth para
+ * videos propios. Se devuelve null y no se inventa nada.
  */
 export async function fetchTranscriptSummary(
-  videoId: string
+  _videoId: string
 ): Promise<{ summary: string | null; note: string }> {
-  for (const lang of ["es", "en"]) {
-    try {
-      const res = await fetch(
-        `https://video.google.com/timedtext?lang=${lang}&v=${encodeURIComponent(videoId)}`,
-        { headers: { "User-Agent": "SocialHub/1.0" } }
-      );
-      if (!res.ok) continue;
-      const xml = await res.text();
-      const texts = Array.from(
-        xml.matchAll(/<text[^>]*>([\s\S]*?)<\/text>/g)
-      )
-        .map((m) => stripXmlTags(m[1] ?? ""))
-        .filter(Boolean);
-      if (texts.length === 0) continue;
-      const full = texts.join(" ");
-      const wordCount = full.split(/\s+/).filter(Boolean).length;
-      const excerpt =
-        full.length > 1200 ? full.slice(0, 1200).trim() + "…" : full;
-      return {
-        summary: excerpt,
-        note: `Subtítulos en "${lang}" (${wordCount} palabras aprox.). Extracto literal del inicio de la transcripción; no es un resumen redactado.`,
-      };
-    } catch {
-      continue;
-    }
-  }
   return {
     summary: null,
-    note: "Sin subtítulos disponibles (ni automáticos) para este video: no se pudo obtener transcripción y no se inventó ninguna.",
+    note: "Transcripción no disponible: el lector de subtítulos usaba un endpoint no oficial de YouTube y se apagó (regla: solo APIs oficiales). Pega la transcripción a mano si la necesitas.",
   };
 }
 

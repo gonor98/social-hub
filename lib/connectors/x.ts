@@ -1,9 +1,11 @@
 // Conector X (Twitter) — OAuth 2.0 Authorization Code con PKCE + API v2.
-// Límites reales, documentados:
-// - Tier gratuito (Free) de la API de X: 1.500 publicaciones/mes por app y
-//   100 lecturas/mes, con un solo entorno de app. Si se supera, la API
-//   devuelve 429 y el post queda en failed para reintentarlo al mes
-//   siguiente. Los planes Basic/Pro son de pago y no están en v1.
+// COSTO (revisión 2026-12-03): la API de X es de pago por uso desde el
+// 6-feb-2026 (docs.x.com/x-api/getting-started/pricing): ~US$0.015 por post,
+// US$0.20 si lleva link, y leer el perfil (/2/users/me) también cobra. El
+// tier gratuito ya no existe para cuentas nuevas. La regla del dueño es $0,
+// así que este conector está APAGADO salvo que Gonzalo ponga
+// X_PAID_API_OK=true (decisión suya). El radar 2026-11-29 ya lista la API de
+// X como choque con las reglas.
 // - PKCE es obligatorio en el flujo OAuth 2.0 de X. El code_verifier se
 //   genera al crear la URL de autorización y se guarda en la cookie de state
 //   (ver app/api/oauth/[provider]/route.ts); se envía al intercambiar el
@@ -32,6 +34,18 @@ const TOKEN_URL = "https://api.x.com/2/oauth2/token";
 const API_BASE = "https://api.x.com/2";
 
 export const X_SCOPES = ["tweet.read", "tweet.write", "users.read", "offline.access"];
+
+export const X_COST_MESSAGE =
+  "X está apagado: su API cobra por uso desde el 6-feb-2026 (~US$0.015 por post, US$0.20 con link, y leer el perfil también cuesta) y la regla es $0. Solo Gonzalo puede encenderlo con X_PAID_API_OK=true.";
+
+/** true solo si el dueño aceptó el costo de la API de X. */
+export function xPaidApiAllowed(): boolean {
+  return getEnv("X_PAID_API_OK") === "true";
+}
+
+function assertXAllowed(): void {
+  if (!xPaidApiAllowed()) throw new Error(X_COST_MESSAGE);
+}
 
 function clientId(): string {
   return requireEnv("X_CLIENT_ID");
@@ -63,6 +77,7 @@ export function xAuthorizeUrl(
   redirectUri: string,
   codeVerifier?: string
 ): AuthorizeResult {
+  assertXAllowed();
   // Si el llamador no pasó un verifier, se genera uno y se devuelve para
   // que la ruta lo guarde en la cookie de state.
   const pkce = codeVerifier
@@ -148,6 +163,7 @@ export async function xRefreshToken(refreshToken: string): Promise<TokenSet> {
 }
 
 export async function xAccountInfo(accessToken: string): Promise<AccountInfo> {
+  assertXAllowed();
   const res = await fetch(`${API_BASE}/users/me`, {
     headers: { Authorization: `Bearer ${accessToken}` },
   });
@@ -175,15 +191,16 @@ export async function xAccountInfo(accessToken: string): Promise<AccountInfo> {
 }
 
 async function publishX(input: PublishInput): Promise<PublishResult> {
+  assertXAllowed();
   if (input.media.length > 0) {
     throw new Error(
       "X v1 publica solo texto: la subida de medios (API v1.1 chunked upload) no está implementada. Publica el texto solo o añade la imagen desde la app de X."
     );
   }
-  // Cuentas gratuitas: 280 caracteres por tweet.
+  // 280 caracteres por post en cuentas sin suscripción.
   if (input.text.length > 280) {
     throw new Error(
-      `El texto tiene ${input.text.length} caracteres y X permite 280 por tweet en cuentas gratuitas. Acórtalo o divídelo en un hilo (hilos no están en v1).`
+      `El texto tiene ${input.text.length} caracteres y X permite 280 por post. Acórtalo o divídelo en un hilo (hilos no están en v1).`
     );
   }
   if (input.text.trim() === "") {
@@ -208,8 +225,8 @@ async function publishX(input: PublishInput): Promise<PublishResult> {
       const detail =
         data.errors?.[0]?.message ?? data.detail ?? data.title;
       if (detail) msg = `X API: ${detail}`;
-      if (res.status === 429) {
-        msg += " (límite del tier gratuito: 1.500 publicaciones/mes).";
+      if (res.status === 402 || res.status === 429) {
+        msg += " (límite o saldo de la API de X, que es de pago por uso).";
       }
     } catch {
       // Sin cuerpo JSON.

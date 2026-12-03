@@ -15,6 +15,12 @@
 // - Scope youtube.upload exige verificación de Google si la app se usa con
 //   cuentas externas; para las cuentas propias de Gonzalo basta con que la
 //   app esté publicada y el canal sea suyo.
+// - privacyStatus: desde el 2-nov-2026 los proyectos no verificados ya NO
+//   quedan forzados a privado y, si no se manda privacyStatus, el video sale
+//   PÚBLICO (radar 2026-11-29, hallazgo lote2/keep[19]). Aquí se sube en
+//   "private" por defecto: Gonzalo lo hace público en YouTube Studio (clic
+//   final humano). YOUTUBE_PRIVACY_STATUS=unlisted|public lo cambia; es
+//   decisión del dueño.
 // - Solo se suben videos (kind video/short). No hay publicación de posts de
 //   texto ni de comunidad en v1. Los Shorts se detectan por kind="short" o
 //   por duración vertical; se añade #Shorts al título si falta.
@@ -42,6 +48,14 @@ function clientId(): string {
 
 function clientSecret(): string {
   return requireEnv("YOUTUBE_CLIENT_SECRET");
+}
+
+export type YoutubePrivacy = "private" | "unlisted" | "public";
+
+/** Privacidad de subida: "private" salvo que el dueño configure otra. */
+export function youtubePrivacyStatus(): YoutubePrivacy {
+  const v = getEnv("YOUTUBE_PRIVACY_STATUS")?.toLowerCase();
+  return v === "unlisted" || v === "public" ? v : "private";
 }
 
 function makeOAuthClient(redirectUri?: string) {
@@ -172,10 +186,8 @@ async function publishYoutube(input: PublishInput): Promise<PublishResult> {
         categoryId: "22",
       },
       status: {
-        // La publicación es un acto aprobado explícitamente (approved=true),
-        // por eso se sube como público. Cambiar a "private" aquí si se
-        // quiere revisión manual en YouTube Studio antes de publicar.
-        privacyStatus: "public",
+        // Siempre explícito: sin este campo YouTube publica en público.
+        privacyStatus: youtubePrivacyStatus(),
       },
     },
     media: {

@@ -1,10 +1,9 @@
 // Conector TikTok — TikTok for Developers, Content Posting API.
 // Límites reales, documentados:
-// - La app necesita APROBACIÓN de TikTok para el scope video.upload
-//   (Content Posting API). Sin aprobación, la app solo funciona en modo
-//   Sandbox: las publicaciones quedan como borradores/privadas y solo para
-//   la cuenta del desarrollador. En Sandbox, privacy_level solo admite
-//   SELF_ONLY.
+// - Modo UPLOAD (borrador al inbox de TikTok, scope video.upload): no pide
+//   auditoría y el clic final lo da Gonzalo en la app. Direct Post
+//   (video.publish) exige auditoría; sin ella TikTok bloquea cuentas
+//   públicas con 403. Ver publishTikTok().
 // - Acceso por video: la API solo publica videos (no fotos ni texto solo).
 // - Subida en v1: PULL_FROM_URL (TikTok descarga el video desde una URL
 //   pública). La subida por chunks (FILE_UPLOAD) no está implementada en v1.
@@ -163,6 +162,16 @@ export async function tiktokAccountInfo(
   };
 }
 
+/**
+ * TikTok en modo UPLOAD (borrador en el inbox de la app), no Direct Post:
+ * - El scope que pide la app es video.upload, que es el de UPLOAD; Direct
+ *   Post exige video.publish y auditoría: sin ella TikTok responde 403
+ *   unaudited_client_can_only_post_to_private_accounts en cuentas públicas.
+ * - Con UPLOAD el clic final lo da una persona en la app de TikTok (regla
+ *   del dueño) y ahí mismo se marca la etiqueta de contenido con IA, porque
+ *   TikTok descarta is_aigc en UPLOAD. El borrador caduca a las 24 h.
+ * Fuente: radar 2026-11-29, hallazgos lote2/keep[17] y keep[18].
+ */
 async function publishTikTok(input: PublishInput): Promise<PublishResult> {
   const video = input.media.find((m) => m.type === "video");
   if (!video) {
@@ -176,24 +185,13 @@ async function publishTikTok(input: PublishInput): Promise<PublishResult> {
     );
   }
 
-  // Título: TikTok lo llama "title" en post_info (máx. 2.200 caracteres).
-  // privacy_level PUBLIC en producción; en Sandbox TikTok solo admite
-  // SELF_ONLY y la publicación queda privada/borrador.
-  const initRes = await fetch(`${API_BASE}/post/publish/video/init/`, {
+  const initRes = await fetch(`${API_BASE}/post/publish/inbox/video/init/`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${input.accessToken}`,
       "Content-Type": "application/json; charset=UTF-8",
     },
     body: JSON.stringify({
-      post_info: {
-        title: input.text.slice(0, 2200),
-        privacy_level: "PUBLIC",
-        disable_duet: false,
-        disable_comment: false,
-        disable_stitch: false,
-        video_cover_timestamp_ms: 1000,
-      },
       source_info: {
         source: "PULL_FROM_URL",
         video_url: video.url,
@@ -209,14 +207,14 @@ async function publishTikTok(input: PublishInput): Promise<PublishResult> {
   if (!publishId) {
     throw new Error(
       init.error?.message ??
-        "TikTok no devolvió publish_id al iniciar la publicación."
+        "TikTok no devolvió publish_id al subir el borrador."
     );
   }
 
-  // Consultar el estado hasta que TikTok termine de procesar/publicar.
-  // Límite: ~10 intentos x 5 s. Si sigue en PROCESSING, el post queda en
-  // failed con el publish_id en el mensaje para reintentarlo desde la cola.
-  for (let i = 0; i < 10; i++) {
+  // Revisión corta del estado (cabe en una función serverless): si TikTok
+  // ya marcó FAILED, se avisa; si no, el borrador va camino al inbox.
+  for (let i = 0; i < 3; i++) {
+    await new Promise((r) => setTimeout(r, 2000));
     const statusRes = await fetch(`${API_BASE}/post/publish/status/fetch/`, {
       method: "POST",
       headers: {
@@ -225,35 +223,26 @@ async function publishTikTok(input: PublishInput): Promise<PublishResult> {
       },
       body: JSON.stringify({ publish_id: publishId }),
     });
-    if (!statusRes.ok) throw new Error(await apiError(statusRes));
+    if (!statusRes.ok) break;
     const status = (await statusRes.json()) as {
-      data?: {
-        status?: string;
-        fail_reason?: string;
-        public_video_id?: string;
-        uploaded_bytes?: number;
-      };
+      data?: { status?: string; fail_reason?: string };
     };
-    const state = status.data?.status;
-    if (state === "PUBLISH_COMPLETE") {
-      const videoId = status.data?.public_video_id;
-      return {
-        externalId: videoId ?? publishId,
-        url: videoId
-          ? `https://www.tiktok.com/@/video/${videoId}`
-          : undefined,
-      };
-    }
-    if (state === "FAILED") {
+    if (status.data?.status === "FAILED") {
       throw new Error(
-        `TikTok rechazó la publicación (publish_id ${publishId}): ${status.data?.fail_reason ?? "sin motivo"}.`
+        `TikTok rechazó el borrador (publish_id ${publishId}): ${status.data?.fail_reason ?? "sin motivo"}.`
       );
     }
-    await new Promise((r) => setTimeout(r, 5000));
+    if (status.data?.status === "SEND_TO_USER_INBOX") break;
   }
-  throw new Error(
-    `TikTok sigue procesando el video (publish_id ${publishId}). Vuelve a intentarlo desde la cola en unos minutos.`
-  );
+
+  return {
+    externalId: "",
+    manual: true,
+    manualSteps: [
+      `TikTok recibió el video como BORRADOR en el inbox de la app (publish_id ${publishId}).`,
+      "Abre TikTok en el teléfono, toca la notificación del inbox, pega el texto del post, activa la etiqueta de contenido generado con IA si aplica y publícalo tú antes de 24 h (si no, TikTok lo descarta).",
+    ],
+  };
 }
 
 export const tiktokProvider: Provider = {
