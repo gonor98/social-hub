@@ -21,16 +21,19 @@ mensual y sin ceder sus datos a un tercero.
 - **Repurposing:** convierte un video largo o un post en varias piezas
   cortas (shorts, posts, carruseles).
 - **Servidor MCP:** los agentes de Gonzalo (Claude, Muse, OpenClaw, Hermes,
-  Gemini) operan Social Hub desde el chat con 14 herramientas.
+  Gemini) leen y dejan borradores en Social Hub con 12 herramientas.
 - **Aprendizajes:** notas guardadas de qué funcionó y qué no, con evidencia.
 
 ## Regla de oro
 
 **Nada se publica, envía, comenta ni paga sin la aprobación explícita de
-Gonzalo.** Todo lo que crean los agentes o la UI nace como borrador
-(`approved=false`) y solo pasa a programado/publicado con `approved=true` en
-la petición, registrado con fecha. La verificación vive en el servidor
-(`lib/approval.ts`): sin aprobación, la API responde 403.
+Gonzalo.** Toda la app pide credencial (`middleware.ts`): la sesión de
+Gonzalo en `/login`, el `MCP_TOKEN` de los agentes o el `CRON_SECRET` del
+cron. Los agentes solo leen y crean/editan borradores (`approved=false`).
+Aprobar, programar, publicar y responder solo se puede con la sesión de
+Gonzalo (`lib/approval.ts`): un `approved=true` mandado por un agente da 403.
+Cada aprobación queda registrada con fecha y `approved_by='owner'`, y la
+cola solo publica eso. Revisión de seguridad: `REVISION-2026-12-03.md`.
 
 ## Arquitectura
 
@@ -72,7 +75,7 @@ la petición, registrado con fecha. La verificación vive en el servidor
 | Analítica | `app/api/analytics/` | Métricas sociales + Google Ads / GA4 |
 | Laboratorio YouTube | `app/api/youtube-lab/` | Búsqueda top y análisis de videos |
 | Repurposing | `app/api/repurposing/` | Piezas derivadas de video/post |
-| Servidor MCP | `mcp/` | 14 herramientas para los agentes |
+| Servidor MCP | `mcp/` | 12 herramientas (solo lectura y borradores) |
 | Documentación | `docs/` | Arquitectura, setup, OAuth, MCP, límites |
 
 ## Cómo correrlo
@@ -86,12 +89,17 @@ npm install
 
 # 3. Variables de entorno (ver docs/SETUP.md para el paso a paso)
 cp .env.example .env.local
-# ... rellena DATABASE_URL y ENCRYPTION_KEY como mínimo ...
+# ... rellena como mínimo DATABASE_URL, ENCRYPTION_KEY, OWNER_PASSWORD,
+#     SESSION_SECRET y MCP_TOKEN (sin login configurado la app no deja entrar)
 
-# 4. Desarrollo
-npm run dev        # http://localhost:3000
+# 4. Base de datos (idempotente: vuelve a correrlo tras actualizar)
+psql "$DATABASE_URL" -f db/schema.sql
 
-# 5. Servidor MCP (en otra terminal)
+# 5. Desarrollo y pruebas
+npm run dev        # http://localhost:3000 → /login
+npm test           # pruebas de login, aprobación, cifrado y plataformas
+
+# 6. Servidor MCP (en otra terminal)
 cd mcp && npm install && npm run build && npm start
 ```
 
@@ -135,7 +143,9 @@ social-hub/
 ## Costo mensual
 
 $0 en el plan previsto: Vercel Hobby, Neon Postgres gratuito, APIs gratuitas
-dentro de sus cuotas (YouTube Data API, tier gratuito de X) y Datadog opcional.
+dentro de sus cuotas (YouTube Data API) y Datadog opcional. La API de X ya
+es de pago por uso: queda apagada salvo `X_PAID_API_OK=true` (decisión de
+Gonzalo).
 Lo que puede costar: cuotas de API si se superan, y las revisiones de app de
 algunas plataformas (ver `docs/LIMITES.md`).
 

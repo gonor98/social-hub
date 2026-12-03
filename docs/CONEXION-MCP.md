@@ -114,12 +114,10 @@ configuración que uses en el ThinkPad), añade el servidor MCP:
 ```
 
 Ajusta la ruta al ThinkPad (Windows) y reinicia OpenClaw. Consejos para
-OpenClaw (ver `docs/ARQUITECTURA.md`): el MCP es una puerta más, así que
-mantén la regla de aprobación en el prompt del sistema de OpenClaw —
-que nunca llame a `publish_post`, `reply_inbox` ni `approve_post` sin el
-"sí" explícito de Gonzalo en ese mismo chat. El servidor ya lo exige
-técnicamente (`approved: true` literal), pero la instrucción en el
-sistema evita que el agente lo pida a cada rato.
+OpenClaw (ver `docs/ARQUITECTURA.md`): el MCP solo lee y deja borradores.
+No hay herramientas para aprobar, publicar ni enviar; aunque el agente
+intentara llamar esas rutas con `MCP_TOKEN`, la app responde 403. Gonzalo
+aprueba y envía desde la web con su sesión.
 
 ## 5. Hermes
 
@@ -166,10 +164,9 @@ Gemini no ejecuta procesos locales, así que usa el **modo remoto**:
    - Header: `Authorization: Bearer <MCP_TOKEN>`
 
 Sin un cliente Gemini que soporte MCP remoto, la alternativa es llamar a
-la API REST de la app directamente (los mismos endpoints que usa el MCP),
-pero se pierden las descripciones y la puerta de `approved: true` del
-esquema de herramientas: en ese caso, la app sigue protegiendo la
-publicación en el servidor (403 sin `approved=true`).
+la API REST de la app directamente con `Authorization: Bearer <MCP_TOKEN>`.
+Con ese token solo se lee y se crean/editan borradores: aprobar, publicar
+y responder devuelven 403 aunque se mande `approved=true`.
 
 ## Verificar la conexión
 
@@ -182,7 +179,7 @@ que no tiene herramientas o que no puede contactar la app:
 3. ¿El `MCP_TOKEN` es el mismo en el MCP y en la app?
 4. ¿La ruta a `dist/index.js` es absoluta y existe?
 
-Smoke test sin cliente (lista las 14 herramientas por stdio):
+Smoke test sin cliente (lista las 12 herramientas por stdio):
 
 ```bash
 cd mcp && npm run build && node /tmp/smoke-mcp.mjs
@@ -195,18 +192,16 @@ Las herramientas MCP llaman a estos endpoints de la app Next.js:
 | Herramienta | Endpoint |
 |---|---|
 | `list_brands` | `GET /api/brands` |
-| `list_accounts` | `GET /api/accounts?brand_id=` |
+| `list_accounts` | `GET /api/accounts?brand_id=` (marca opcional) |
 | `create_post` | `POST /api/posts` |
 | `list_posts` | `GET /api/posts?brand_id=&status=` |
 | `update_post` | `PATCH /api/posts/[id]` |
-| `approve_post` | `PATCH /api/posts/[id]` con `{approved: true}` |
-| `publish_post` | `POST /api/publish` |
 | `get_analytics` | `GET /api/analytics?brand_id=` |
 | `get_learnings` | `GET /api/learnings?brand_id=` |
 | `youtube_search` | `POST /api/youtube-lab/search` |
 | `youtube_analyze` | `POST /api/youtube-lab/analyze` |
 | `list_inbox` | `GET /api/inbox?account_id=` |
-| `reply_inbox` | `POST /api/inbox/[id]/reply` |
+| `draft_inbox_reply` | `PATCH /api/inbox/[id]` con `{draft_reply}` |
 | `create_repurpose_job` | `POST /api/repurposing` |
 
 **Suposiciones que la app debe confirmar:**
@@ -218,16 +213,19 @@ Las herramientas MCP llaman a estos endpoints de la app Next.js:
 - `GET /api/analytics` y `GET /api/learnings` aceptan filtros opcionales
   (`from`, `to`, `platform` en analítica). Si la app no los implementa,
   los ignora y devuelve todo el rango: la herramienta sigue funcionando.
-- `POST /api/publish` recibe `{post_id, approved}` y
-  `POST /api/inbox/[id]/reply` recibe `{text, approved}`; ambos exigen
-  `approved === true` o responden 403.
-- `POST /api/posts` crea el borrador con `approved=false` aunque el
-  cliente no mande el campo.
+- `POST /api/publish`, `POST /api/inbox/[id]/reply`, `POST /api/queue/run`,
+  OAuth y cuentas solo aceptan la sesión de Gonzalo (el cron puede correr
+  la cola). Con `MCP_TOKEN` responden 403, aunque se mande `approved=true`.
+- `POST /api/posts` crea el borrador con `approved=false`; si un agente
+  manda `approved=true` recibe 403. La fecha queda como sugerencia.
+- `PATCH /api/posts/[id]` de un agente no puede aprobar ni programar; si
+  cambia un post aprobado, este pierde la aprobación.
 
 ## 10 prompts de ejemplo (en español)
 
 Copia y pega estos prompts en el chat con el agente conectado. Los
-primeros 7 no publican nada; los 3 últimos solo actúan con tu "sí".
+ninguno publica ni envía nada: el agente solo lee y deja borradores, y tú
+apruebas y envías desde la web.
 
 1. **Ver el estado general**
    > "Dame el estado de Social Hub: lista mis marcas y, para ndg studio,
@@ -265,11 +263,11 @@ primeros 7 no publican nada; los 3 últimos solo actúan con tu "sí".
    > crea un trabajo de repurposing para sacar 3 shorts y 2 posts.
    > Solo crea los borradores."
 
-9. **Aprobar y publicar (requiere tu "sí")**
-   > "Sí, aprueba y publica el borrador de ndg studio sobre el descuento
-   > de diciembre en Instagram. Te confirmo que lo revisé y está bien."
+9. **Dejar listo para aprobar**
+   > "Ajusta el borrador de ndg studio sobre el descuento de diciembre
+   > con estas correcciones y sugiere fecha para el viernes a las 10:00.
+   > Yo lo apruebo en la Cola."
 
-10. **Responder un mensaje (requiere tu "sí")**
-    > "Sí, envía esta respuesta en el inbox de ndg studio a la
-    > conversación con [nombre]: '[texto exacto de la respuesta]'. Ya la
-    > revisé."
+10. **Borrador de respuesta**
+    > "Deja un borrador de respuesta en el inbox de ndg studio para la
+    > conversación con [nombre]. Yo la reviso y la envío desde la web."

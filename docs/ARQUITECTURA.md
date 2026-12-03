@@ -81,23 +81,23 @@ mensajes. Por eso:
   etc.) también viven solo en variables de entorno. `.env.example` trae
   únicamente nombres y placeholders.
 
-## Decisión 4: puerta de aprobación (approved=true)
+## Decisión 4: puerta de aprobación (revisada el 3-dic-2026)
 
 El riesgo principal de un centro de mando con agentes es una publicación
-o un mensaje que Gonzalo no vio. La defensa tiene dos capas:
+o un mensaje que Gonzalo no vio. La defensa tiene cuatro capas:
 
-1. **Por defecto, borrador.** Todo lo que crean la UI o el MCP nace con
+1. **Nadie entra sin credencial.** `middleware.ts` cierra toda la app:
+   sesión de Gonzalo (`/login`, cookie firmada), `MCP_TOKEN` para agentes o
+   `CRON_SECRET` para el cron (`lib/auth.ts`).
+2. **Por defecto, borrador.** Todo lo que crean los agentes nace con
    `approved=false` y `status=draft` (`db/schema.sql`, `lib/types.ts`).
-2. **Verificación en el servidor.** `lib/approval.ts` (`assertApproved`)
-   exige `approved === true` en el cuerpo de la petición para publicar,
-   responder el inbox o programar. Sin él, la API responde 403. La
-   verificación está en el servidor, no en el cliente: ningún agente ni
-   ninguna UI puede saltársela por accidente.
-3. **El MCP refuerza el contrato.** Las herramientas de publicación
-   (`publish_post`, `reply_inbox`, `approve_post`) declaran
-   `approved: z.literal(true)` en su esquema: el modelo tiene que pasar
-   `true` de forma explícita y la descripción de cada herramienta dice
-   que ese `true` es el "sí" de Gonzalo, no una decisión del agente.
+3. **La aprobación es de una persona.** Solo la sesión de Gonzalo aprueba,
+   programa, publica o responde (`lib/approval.ts`). Un `approved=true`
+   puesto por un agente en el cuerpo da 403. Cada aprobación queda en
+   `posts.approved_by='owner'` con fecha, y la cola solo publica eso.
+   Editar un post aprobado le quita la aprobación.
+4. **El MCP no tiene herramientas de envío.** Solo lee y deja borradores
+   (posts y respuestas del inbox).
 
 Aprobar y publicar son dos pasos separados a propósito: aprobar deja el
 post listo; publicar lo envía. Así Gonzalo puede aprobar en la mañana y
