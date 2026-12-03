@@ -45,6 +45,17 @@ export default function Nav() {
               </Link>
             );
           })}
+          <button
+            type="button"
+            onClick={() =>
+              void fetch("/api/auth/logout", { method: "POST" }).finally(() => {
+                window.location.href = "/login";
+              })
+            }
+            className="text-stone-600 hover:text-stone-900"
+          >
+            Salir
+          </button>
         </nav>
       </div>
     </header>
