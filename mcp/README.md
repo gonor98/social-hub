@@ -39,6 +39,26 @@ Se quitaron `approve_post`, `publish_post` y `reply_inbox` (revisión del
 3-dic-2026): un `approved: true` puesto por un agente no es la aprobación de
 una persona.
 
+### Multimarca e IA (4-dic-2026)
+
+Viven en archivos aparte (`src/tools/brand-profile.ts`, `planning.ts`,
+`ai-inbox.ts`, `reports.ts`). Todo lo que crean es borrador (`status draft`,
+`approved=false`, `ai_generated=true`); ninguna aprueba, programa ni publica.
+
+| Herramienta | Qué hace | ¿Envía algo? |
+|---|---|---|
+| `get_brand_profile` | Voz, público, pilares, palabras prohibidas, datos obligatorios, horarios y frecuencia por red | No |
+| `update_brand_profile_draft` | Propone cambios al perfil; Gonzalo los aplica o descarta en /marcas | No |
+| `check_guardrails` | Revisa un texto o post contra los candados de la marca (puntaje 0-10 y problemas) | No |
+| `get_calendar` | Posts de todas las marcas entre dos fechas, con huecos sugeridos | No |
+| `suggest_best_times` | Mejores días y horas por red (datos propios o valores por defecto) | No |
+| `generate_week_drafts` | Autopiloto: borradores de N días con fecha propuesta a la mejor hora | No |
+| `list_autopilot_runs` | Bitácora del autopiloto y proveedores de IA configurados (sin llaves) | No |
+| `suggest_recycles` | Posts viejos que funcionaron y se pueden reciclar | No |
+| `create_recycle_draft` | Versión nueva (borrador) de un post viejo | No |
+| `triage_inbox_drafts` | Clasifica hilos del inbox y deja borradores de respuesta | No |
+| `get_weekly_report` | Reporte semanal o mensual por marca (json o markdown) | No |
+
 ## Arranque local (stdio, recomendado)
 
 ```bash

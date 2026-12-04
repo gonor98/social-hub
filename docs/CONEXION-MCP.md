@@ -204,6 +204,22 @@ Las herramientas MCP llaman a estos endpoints de la app Next.js:
 | `draft_inbox_reply` | `PATCH /api/inbox/[id]` con `{draft_reply}` |
 | `create_repurpose_job` | `POST /api/repurposing` |
 
+Herramientas de multimarca e IA (4-dic-2026; todas dejan solo borradores):
+
+| Herramienta | Endpoint |
+|---|---|
+| `get_brand_profile` | `GET /api/brands/[id]/profile` |
+| `update_brand_profile_draft` | `POST /api/brands/[id]/profile/proposals` |
+| `check_guardrails` | `POST /api/guardrails/check` |
+| `get_calendar` | `GET /api/calendar?from=&to=&brand_id=&platform=&status=` |
+| `suggest_best_times` | `GET /api/best-times?brand_id=&platform=` |
+| `generate_week_drafts` | `POST /api/autopilot` |
+| `list_autopilot_runs` | `GET /api/autopilot?brand_id=` |
+| `suggest_recycles` | `GET /api/recycle?brand_id=` |
+| `create_recycle_draft` | `POST /api/recycle` |
+| `triage_inbox_drafts` | `POST /api/inbox/triage` |
+| `get_weekly_report` | `GET /api/reports?brand_id=&period=&ai=&format=` |
+
 **Suposiciones que la app debe confirmar:**
 
 - `GET /api/posts?brand_id=&status=` **no estaba en el contrato inicial
