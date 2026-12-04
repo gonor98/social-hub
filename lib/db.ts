@@ -39,6 +39,13 @@ export function toQuery(strings: TemplateStringsArray, values: unknown[]): { tex
   return { text, params: values.map(serialize) };
 }
 
+// Fechas como texto, igual que Neon por HTTP: date (1082), timestamp (1114),
+// timestamptz (1184) y time (1083). Así la app ve el mismo formato con los
+// tres controladores (con `pg` y pglite llegarían como objetos Date).
+export const TEXT_DATE_OIDS = [1082, 1083, 1114, 1184] as const;
+const asText = (v: string) => v;
+const PGLITE_TEXT_DATES = Object.fromEntries(TEXT_DATE_OIDS.map((oid) => [oid, asText]));
+
 // `pg` convierte arreglos de JS en arreglos de Postgres; las columnas JSONB de
 // este esquema esperan JSON, igual que con Neon. Objetos y arreglos van como JSON.
 function serialize(v: unknown): unknown {
@@ -56,10 +63,17 @@ function pgClient(url: string): Sql {
       // TLS siempre verificado fuera de localhost. Si el proveedor firma con
       // su propia CA (Supabase), se pega su certificado en DATABASE_CA_CERT.
       const ca = process.env.DATABASE_CA_CERT?.replace(/\\n/g, "\n");
+      const pgTypes = (await import("pg")).types;
       pool = new Pool({
         connectionString: url,
         max: 3,
         ssl: local ? undefined : ca ? { ca } : true,
+        types: {
+          getTypeParser: ((oid: number, format?: "text" | "binary") =>
+            (TEXT_DATE_OIDS as readonly number[]).includes(oid)
+              ? asText
+              : pgTypes.getTypeParser(oid, (format ?? "text") as "text")) as typeof pgTypes.getTypeParser,
+        },
       });
     }
     const { text, params } = toQuery(strings, values);
@@ -81,7 +95,7 @@ function pgliteClient(url: string): Sql {
       );
     }
     const { text, params } = toQuery(strings, values);
-    const res = await (await db).query(text, params);
+    const res = await (await db).query(text, params, { parsers: PGLITE_TEXT_DATES });
     return res.rows as Row[];
   };
 }

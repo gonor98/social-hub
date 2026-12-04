@@ -33,6 +33,11 @@ describe("db", () => {
     await sql`INSERT INTO posts (id, brand_id, kind, account_ids) VALUES (${"p-db"}, ${"brand-ndg"}, ${"post"}, ${["x"]})`;
     const [row] = await sql`SELECT account_ids FROM posts WHERE id = ${"p-db"}`;
     assert.deepEqual(row.account_ids, ["x"]);
+    // Fechas como texto (igual que Neon), no como objetos Date.
+    const [b] = await sql`SELECT created_at, CURRENT_DATE AS hoy FROM brands LIMIT 1`;
+    assert.equal(typeof b.created_at, "string");
+    assert.match(String(b.hoy), /^\d{4}-\d{2}-\d{2}$/);
+    assert.ok(!Number.isNaN(new Date(String(b.created_at)).getTime()));
     delete process.env.DATABASE_URL;
     resetSqlForTests();
   });

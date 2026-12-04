@@ -51,28 +51,29 @@ export default function AnaliticaPage() {
     setEndpointPending(false);
     setError("");
     Promise.all([
-      getJson<{ metrics: MetricSnapshot[] }>(
+      getJson<{ metrics?: MetricSnapshot[]; snapshots?: MetricSnapshot[] }>(
         `/api/analytics?brand_id=${brandId}`
       ).catch((e: unknown) => {
         if (e instanceof Error && e.message.includes("Error 404")) {
           setEndpointPending(true);
-          return { metrics: [] as MetricSnapshot[] };
+          return { metrics: [] as MetricSnapshot[], snapshots: undefined };
         }
         throw e;
       }),
-      getJson<{ learnings: LearningNote[] }>(
+      getJson<{ learnings?: LearningNote[]; notes?: LearningNote[] }>(
         `/api/learnings?brand_id=${brandId}`
       ).catch((e: unknown) => {
         if (e instanceof Error && e.message.includes("Error 404")) {
           setEndpointPending(true);
-          return { learnings: [] as LearningNote[] };
+          return { learnings: [] as LearningNote[], notes: undefined };
         }
         throw e;
       }),
     ])
       .then(([m, l]) => {
-        setMetrics(m.metrics);
-        setLearnings(l.learnings);
+        // La API responde { snapshots } y { notes }; se aceptan ambos nombres.
+        setMetrics(Array.isArray(m.metrics) ? m.metrics : Array.isArray(m.snapshots) ? m.snapshots : []);
+        setLearnings(Array.isArray(l.learnings) ? l.learnings : Array.isArray(l.notes) ? l.notes : []);
       })
       .catch((e: unknown) => {
         const msg = e instanceof Error ? e.message : "Error al cargar analítica.";
