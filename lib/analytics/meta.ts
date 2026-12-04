@@ -1,4 +1,4 @@
-// lib/analytics/meta.ts — Meta Marketing API (Graph API v21.0).
+// lib/analytics/meta.ts — Meta Marketing API (Graph API v27.0, ver lib/meta-graph.ts).
 //
 // Qué hace de verdad: lee insights de páginas de Facebook, cuentas de
 // Instagram y gasto de anuncios con la Graph API oficial. NO hace scraping
@@ -21,9 +21,14 @@
 // agregador (lib/analytics/index.ts) es quien lo descifra desde la BD.
 // META_APP_ID / META_APP_SECRET solo sirven para el flujo OAuth, no para
 // leer insights directamente.
+import { metaGraphBase } from "../meta-graph";
 
-const GRAPH_VERSION = "v21.0";
-const GRAPH_BASE = `https://graph.facebook.com/${GRAPH_VERSION}`;
+// Métricas al día con v27 (dic-2026): en páginas, page_impressions → page_media_view
+// y page_reach → page_total_media_view_unique; en Instagram, impressions →
+// views (solo total_value) y profile_views ya no existe (se usa profile_links_taps).
+// Fuentes: developers.facebook.com/documentation/pages-api/platforminsights/page/deprecated-metrics
+// y .../instagram-platform/api-reference/instagram-user/insights.
+const GRAPH_BASE = metaGraphBase();
 
 export interface MetaMetrics {
   /** ID de la página, cuenta de IG o cuenta publicitaria consultada. */
@@ -54,14 +59,28 @@ async function graphGet<T>(path: string, accessToken: string): Promise<T> {
   return data;
 }
 
-/** Suma los valores diarios de un insight de tipo [{value: number}]. */
-function sumInsightValues(
-  data: { name?: string; values?: { value?: number }[] }[] | undefined,
-  name: string
-): number | null {
+export interface InsightEntry {
+  name?: string;
+  values?: { value?: number }[];
+  total_value?: { value?: number };
+}
+
+/**
+ * Valor de un insight: suma la serie diaria ([{value}]) o toma el total
+ * (`total_value.value`, que es lo que regresan las métricas nuevas de IG).
+ */
+export function sumInsightValues(data: InsightEntry[] | undefined, name: string): number | null {
   const metric = (data ?? []).find((m) => m.name === name);
   if (!metric) return null;
+  if (typeof metric.total_value?.value === "number") return metric.total_value.value;
   return metric.values?.reduce((a, v) => a + (v.value ?? 0), 0) ?? null;
+}
+
+/** Rango since/until en segundos Unix para los últimos `days` días (IG acepta hasta 30). */
+export function insightRange(days: number, now = Date.now()): { since: number; until: number } {
+  const d = Math.min(Math.max(Math.round(days), 1), 30);
+  const until = Math.floor(now / 1000);
+  return { since: until - d * 86400, until };
 }
 
 /**
@@ -79,21 +98,23 @@ export async function fetchMetaPageInsights(
       "Falta el token de Meta: conecta la página de Facebook por OAuth (permiso read_insights)."
     );
   }
-  const insights = await graphGet<{
-    data?: { name?: string; values?: { value?: number }[] }[];
-  }>(`/${pageId}/insights?metric=page_impressions,page_reach&period=day&date_preset=last_${days}d`, accessToken);
-  const page = await graphGet<{ fan_count?: number }>(
-    `/${pageId}?fields=fan_count`,
+  const insights = await graphGet<{ data?: InsightEntry[] }>(
+    `/${pageId}/insights?metric=page_media_view,page_total_media_view_unique&period=day&date_preset=last_${days}d`,
+    accessToken
+  );
+  const page = await graphGet<{ followers_count?: number; fan_count?: number }>(
+    `/${pageId}?fields=followers_count,fan_count`,
     accessToken
   );
   return {
     objectId: pageId,
     kind: "page",
-    reach: sumInsightValues(insights.data, "page_reach"),
-    impressions: sumInsightValues(insights.data, "page_impressions"),
+    reach: sumInsightValues(insights.data, "page_total_media_view_unique"),
+    // "impressions" ahora son visualizaciones (views) de Meta.
+    impressions: sumInsightValues(insights.data, "page_media_view"),
     clicks: null, // La API de página no da clics totales; están en ads.
     spend: null,
-    followers: page.fan_count ?? null,
+    followers: page.followers_count ?? page.fan_count ?? null,
   };
 }
 
@@ -112,10 +133,9 @@ export async function fetchInstagramInsights(
       "Falta el token de Meta: conecta la cuenta de Instagram por OAuth (permiso read_insights)."
     );
   }
-  const insights = await graphGet<{
-    data?: { name?: string; values?: { value?: number }[] }[];
-  }>(
-    `/${igUserId}/insights?metric=reach,impressions,profile_views&period=day&date_preset=last_${days}d`,
+  const { since, until } = insightRange(days);
+  const insights = await graphGet<{ data?: InsightEntry[] }>(
+    `/${igUserId}/insights?metric=reach,views,profile_links_taps&period=day&metric_type=total_value&since=${since}&until=${until}`,
     accessToken
   );
   const user = await graphGet<{ followers_count?: number }>(
@@ -126,8 +146,9 @@ export async function fetchInstagramInsights(
     objectId: igUserId,
     kind: "instagram",
     reach: sumInsightValues(insights.data, "reach"),
-    impressions: sumInsightValues(insights.data, "impressions"),
-    clicks: sumInsightValues(insights.data, "profile_views"),
+    // "impressions" ahora son visualizaciones (views) de Meta.
+    impressions: sumInsightValues(insights.data, "views"),
+    clicks: sumInsightValues(insights.data, "profile_links_taps"),
     spend: null,
     followers: user.followers_count ?? null,
   };

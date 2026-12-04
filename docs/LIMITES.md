@@ -4,6 +4,27 @@ Límites honestos de lo que Social Hub puede y no puede hacer en su primera
 versión. Si algo de aquí cambia (una aprobación llega, una cuota sube), se
 actualiza este documento.
 
+> **Actualización del 4-dic-2026** (fuentes en `docs/INVESTIGACION-2026-12.md`).
+> Estos puntos mandan sobre lo que diga abajo:
+> - **Meta sin App Review para cuentas propias.** Con *Standard Access* se
+>   publica en Instagram, Facebook Pages y Threads de las cuentas de Gonzalo y
+>   Nat (con rol en la app) sin revisión de Meta. Advanced Access sí la pide.
+> - **Graph API v27.** El código ya usa v27.0 (`lib/meta-graph.ts`); v21.0 se
+>   elimina el 21-ene-2027. Métricas nuevas: en páginas `page_media_view` y
+>   `page_total_media_view_unique`; en Instagram `views` (antes impresiones),
+>   `reach` y `profile_links_taps`.
+> - **Instagram:** hasta 100 publicaciones por API en 24 h (leer
+>   `content_publishing_limit`); las Stories sí se pueden publicar por API.
+> - **YouTube:** desde el 1-jun-2026 subir y buscar tienen cupo propio (100
+>   al día cada uno); el resto comparte 10,000 unidades. Sin auditoría, los
+>   videos suben privados.
+> - **TikTok:** sin auditoría solo publica en privado y no aprueba apps de uso
+>   interno; se usa "subir a borradores" o el paquete listo y publicación a mano.
+> - **X:** ya no hay plan gratis (US$0.015 por post, US$0.20 con enlace). Queda
+>   apagado.
+> - **LinkedIn:** el producto para páginas se llama Community Management API;
+>   el conector actual usa la API v2 antigua y hay que revisarlo antes de conectar.
+
 ## Límites de las plataformas
 
 ### Meta (Instagram + Facebook): revisión de app para publicar

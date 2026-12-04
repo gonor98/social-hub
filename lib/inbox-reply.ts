@@ -11,6 +11,7 @@
 import { decryptToken } from "./crypto";
 import { getSql } from "./db";
 import type { Platform } from "./types";
+import { metaGraphBase } from "./meta-graph";
 
 export interface ReplyResult {
   sent: boolean;
@@ -18,7 +19,7 @@ export interface ReplyResult {
   note: string;
 }
 
-const GRAPH_BASE = "https://graph.facebook.com/v21.0";
+const GRAPH_BASE = metaGraphBase(); // v27.0, ver lib/meta-graph.ts
 
 export async function sendInboxReply(opts: {
   threadId: string;

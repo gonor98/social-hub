@@ -19,6 +19,7 @@
 //   re-intercambiar el token de larga duración vigente antes de que caduque.
 
 import { getEnv, requireEnv } from "../env";
+import { metaGraphBase, metaOAuthDialog } from "../meta-graph";
 import type {
   AccountInfo,
   AuthorizeResult,
@@ -28,8 +29,9 @@ import type {
   TokenSet,
 } from "./index";
 
-const GRAPH_BASE = "https://graph.facebook.com/v21.0";
-const OAUTH_BASE = "https://www.facebook.com/v21.0/dialog/oauth";
+// Versión de Graph API en lib/meta-graph.ts (v27.0; v21.0 se elimina el 21-ene-2027).
+const GRAPH_BASE = metaGraphBase();
+const OAUTH_BASE = metaOAuthDialog();
 
 export const META_SCOPES = [
   "instagram_basic",
