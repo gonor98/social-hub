@@ -216,8 +216,9 @@ export default function ConfiguracionPage() {
                 state={yes(s.login.password)}
                 note="Usa OWNER_PASSWORD y SESSION_SECRET (arriba)."
               />
-              {(["google", "apple", "email"] as const).map((m) =>
-                s.login[m] === null ? null : guideRow(LOGIN_GUIDES[m], yes(s.login[m]))
+              {/* Google y correo siempre se muestran (gratis, con sus pasos); Apple solo si ya se usa (cuesta). */}
+              {(["google", "email", "apple"] as const).map((m) =>
+                m === "apple" && s.login[m] === null ? null : guideRow(LOGIN_GUIDES[m], yes(s.login[m] === true))
               )}
             </ul>
 
