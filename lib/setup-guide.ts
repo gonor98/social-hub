@@ -174,22 +174,26 @@ export const LOGIN_GUIDES: Record<"google" | "apple" | "email", SimpleGuide> = {
   google: {
     id: "login-google",
     label: "Entrar con Google",
-    envVars: ["AUTH_GOOGLE_ID", "AUTH_GOOGLE_SECRET"],
-    steps: ["Crea un ID de cliente OAuth (Aplicación web) en Google Cloud y pega su ID y secreto en Vercel."],
+    envVars: ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "OWNER_EMAILS", "ALLOWED_EMAILS"],
+    steps: [
+      "En Google Cloud, en un proyecto solo para login (separado del de YouTube), configura la pantalla de consentimiento como External con openid, email y profile, y publícala.",
+      "Crea un ID de cliente OAuth (Aplicación web) con la redirección <APP>/api/auth/google/callback y pega su ID y secreto en las variables.",
+      "Pon tu correo en OWNER_EMAILS y el de Nat en ALLOWED_EMAILS: nadie más puede entrar.",
+    ],
     link: { href: "https://console.cloud.google.com/apis/credentials", label: "Google Cloud" },
   },
   apple: {
     id: "login-apple",
     label: "Entrar con Apple",
-    envVars: ["AUTH_APPLE_ID", "AUTH_APPLE_SECRET"],
-    steps: ["Requiere cuenta de Apple Developer (de pago). Úsalo solo si Gonzalo ya la tiene."],
+    envVars: ["APPLE_CLIENT_ID", "APPLE_TEAM_ID", "APPLE_KEY_ID", "APPLE_PRIVATE_KEY"],
+    steps: ["Requiere Apple Developer Program (US$99 al año): rompe la regla de $0, lo decide Gonzalo. La alternativa gratis es Google o el enlace por correo."],
     link: { href: "https://developer.apple.com/account/resources/identifiers/list/serviceId", label: "Apple Developer" },
   },
   email: {
     id: "login-correo",
     label: "Entrar con enlace por correo",
-    envVars: ["RESEND_API_KEY", "EMAIL_FROM"],
-    steps: ["Usa el plan gratis de Resend (o tu SMTP) y define el remitente en EMAIL_FROM."],
-    link: { href: "https://resend.com/api-keys", label: "Resend" },
+    envVars: ["SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASS", "SMTP_FROM"],
+    steps: ["Usa el SMTP de Gmail (smtp.gmail.com, puerto 465) con una contraseña de aplicación que crea Gonzalo, o el SMTP gratis de Brevo o Resend. El remitente va en SMTP_FROM."],
+    link: { href: "https://myaccount.google.com/apppasswords", label: "Contraseñas de aplicación de Google" },
   },
 };

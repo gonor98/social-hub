@@ -1,32 +1,49 @@
 // /api/queue/run — ejecuta runDuePosts: publica los posts programados,
-// aprobados por Gonzalo (approved_by='owner') y vencidos.
+// aprobados por una persona con permiso (owner o aprobador) y vencidos.
 // Quién puede correrlo:
-//   - Gonzalo con su sesión (POST, cuerpo opcional { "brandId": "..." }).
+//   - Una persona owner o aprobador con su sesión (POST, cuerpo opcional
+//     { "brandId": "..." }). Si está limitada a ciertas marcas, solo corre
+//     esas.
 //   - El cron con Authorization: Bearer <CRON_SECRET> (GET para Vercel Cron,
 //     o POST). Query opcional ?brand_id=.
-// Los agentes (MCP_TOKEN) NO pueden: el middleware y esta ruta los rechazan.
-// Esto no aprueba nada: solo publica lo que Gonzalo ya aprobó.
+// Los agentes (MCP_TOKEN), editores y lectores NO pueden.
+// Esto no aprueba nada: solo publica lo que una persona ya aprobó.
 
 import { NextRequest, NextResponse } from "next/server";
-import { getPrincipal } from "@/lib/auth";
+import { brandForbiddenResponse, brandScope, canApprove, getCaller } from "@/lib/auth";
 import { dbNotConfiguredResponse, getSql } from "@/lib/db";
 import { runDuePosts } from "@/lib/publish";
 
 async function run(request: NextRequest, brandId: string | undefined) {
-  const principal = await getPrincipal(request.headers);
-  if (principal !== "owner" && principal !== "cron") {
+  const caller = await getCaller(request.headers);
+  if (!caller) {
     return NextResponse.json(
-      {
-        error:
-          principal === null
-            ? "No autorizado: sesión de Gonzalo o Bearer CRON_SECRET."
-            : "Los agentes no pueden correr la cola de publicación.",
-      },
-      { status: principal === null ? 401 : 403 }
+      { error: "No autorizado: sesión de owner/aprobador o Bearer CRON_SECRET." },
+      { status: 401 }
     );
   }
+  if (caller.kind === "agent") {
+    return NextResponse.json(
+      { error: "Los agentes no pueden correr la cola de publicación." },
+      { status: 403 }
+    );
+  }
+  let brands: string | string[] | undefined = brandId;
+  if (caller.kind === "human") {
+    if (!canApprove(caller.user.role)) {
+      return NextResponse.json(
+        { error: "Correr la cola es de owner o aprobador." },
+        { status: 403 }
+      );
+    }
+    const scope = brandScope(caller.user);
+    if (scope) {
+      if (brandId && !scope.includes(brandId)) return brandForbiddenResponse();
+      brands = brandId ?? scope;
+    }
+  }
   if (!getSql()) return dbNotConfiguredResponse();
-  return NextResponse.json(await runDuePosts(brandId));
+  return NextResponse.json(await runDuePosts(brands));
 }
 
 export async function POST(request: NextRequest) {

@@ -4,6 +4,7 @@
 // sin datos recientes o sin credencial, el motivo en español. Nunca inventa
 // cifras: si no hay snapshots, la lista sale vacía y se explica por qué.
 
+import { denyBrandAccess } from "@/lib/auth";
 import { getSql, dbNotConfiguredResponse } from "@/lib/db";
 import { getEnv } from "@/lib/env";
 import type { MetricSnapshot } from "@/lib/types";
@@ -14,6 +15,8 @@ export async function GET(request: Request) {
 
   const { searchParams } = new URL(request.url);
   const brandId = searchParams.get("brand_id");
+  const denied = await denyBrandAccess(request, brandId);
+  if (denied) return denied;
   if (!brandId) {
     return Response.json(
       { error: "Falta brand_id en la query (?brand_id=...)." },

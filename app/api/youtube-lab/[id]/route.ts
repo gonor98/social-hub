@@ -5,6 +5,9 @@
 // Solo se edita el campo annotations: los datos medidos (vistas, likes,
 // engagement…) son de la API y no se reescriben a mano.
 
+// Un análisis ligado a una marca solo lo ve y edita quien tiene esa marca.
+
+import { callerCanSeeBrand, requireBrandWrite, requireCaller } from "@/lib/auth";
 import { getSql, dbNotConfiguredResponse } from "@/lib/db";
 import type { YouTubeAnalysis } from "@/lib/types";
 
@@ -12,7 +15,9 @@ interface RouteParams {
   params: { id: string };
 }
 
-export async function GET(_request: Request, { params }: RouteParams) {
+export async function GET(request: Request, { params }: RouteParams) {
+  const caller = await requireCaller(request);
+  if (caller instanceof Response) return caller;
   const sql = getSql();
   if (!sql) return dbNotConfiguredResponse();
 
@@ -24,7 +29,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
     FROM youtube_analyses
     WHERE id = ${params.id}
   `) as unknown as YouTubeAnalysis[];
-  if (!rows[0]) {
+  if (!rows[0] || (rows[0].brand_id && !callerCanSeeBrand(caller, rows[0].brand_id))) {
     return Response.json(
       { error: `No hay análisis con id ${params.id}.` },
       { status: 404 }
@@ -34,8 +39,16 @@ export async function GET(_request: Request, { params }: RouteParams) {
 }
 
 export async function PATCH(request: Request, { params }: RouteParams) {
+  const caller = await requireBrandWrite(request, null);
+  if (caller instanceof Response) return caller;
   const sql = getSql();
   if (!sql) return dbNotConfiguredResponse();
+  const found = (await sql`SELECT brand_id FROM youtube_analyses WHERE id = ${params.id}`) as {
+    brand_id: string | null;
+  }[];
+  if (found[0]?.brand_id && !callerCanSeeBrand(caller, found[0].brand_id)) {
+    return Response.json({ error: `No hay análisis con id ${params.id}.` }, { status: 404 });
+  }
 
   const body = (await request.json().catch(() => null)) as {
     annotations?: string;

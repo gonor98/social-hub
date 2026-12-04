@@ -9,6 +9,7 @@
 // la transcripción solo se generan en /analyze.
 
 import { randomUUID } from "crypto";
+import { requireBrandWrite } from "@/lib/auth";
 import { getSql, dbNotConfiguredResponse } from "@/lib/db";
 import {
   buscarTopVideos,
@@ -82,6 +83,8 @@ export async function POST(request: Request) {
       { status: 400 }
     );
   }
+  const caller = await requireBrandWrite(request, body.brand_id ?? null);
+  if (caller instanceof Response) return caller;
 
   try {
     const candidates = await buscarTopVideos(

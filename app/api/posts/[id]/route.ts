@@ -1,6 +1,12 @@
 import { dbNotConfiguredResponse, getSql } from "../../../../lib/db";
-import { getPrincipal, requireOwner } from "../../../../lib/auth";
-import { deniedResponse, planPostPatch } from "../../../../lib/approval";
+import {
+  APPROVER_ROLES,
+  brandAllowed,
+  callerCanSeeBrand,
+  requireCaller,
+  requireRole,
+} from "../../../../lib/auth";
+import { actorFromCaller, deniedResponse, planPostPatch } from "../../../../lib/approval";
 import type { Post, PostKind, PostStatus } from "../../../../lib/types";
 
 function parseJsonArray(value: unknown): string[] {
@@ -65,23 +71,31 @@ async function findPost(
   return rows[0] ?? null;
 }
 
-/** GET /api/posts/[id] — un post. */
+const NOT_FOUND = { error: "Post no encontrado." };
+
+/** GET /api/posts/[id] — un post (404 si es de una marca que no puedes ver). */
 export async function GET(
-  _req: Request,
+  req: Request,
   { params }: { params: { id: string } }
 ) {
+  const caller = await requireCaller(req);
+  if (caller instanceof Response) return caller;
   const sql = getSql();
   if (!sql) return dbNotConfiguredResponse();
   const row = await findPost(sql, params.id);
-  if (!row) return Response.json({ error: "Post no encontrado." }, { status: 404 });
+  if (!row || !callerCanSeeBrand(caller, String(row.brand_id))) {
+    return Response.json(NOT_FOUND, { status: 404 });
+  }
   return Response.json({ post: rowToPost(row) });
 }
 
 /**
  * PATCH /api/posts/[id] — editar, aprobar o programar (reglas en
  * lib/approval.ts planPostPatch).
- * - { approved: true } y { status: "scheduled", scheduled_at } solo con la
- *   sesión de Gonzalo; un agente recibe 403 aunque mande approved=true.
+ * - { approved: true } y { status: "scheduled", scheduled_at } solo una
+ *   persona owner o aprobador con acceso a la marca (approved_by = su id);
+ *   un agente o un editor reciben 403 aunque manden approved=true.
+ * - El lector no edita. Quien no ve la marca recibe 404.
  * - { status: "draft" } o { approved: false } desprograma / quita aprobación.
  * - { text?, kind?, account_ids?, media_ids?, scheduled_at? } edita; si el
  *   post estaba aprobado, pierde la aprobación y vuelve a borrador.
@@ -90,11 +104,13 @@ export async function PATCH(
   req: Request,
   { params }: { params: { id: string } }
 ) {
+  const caller = await requireCaller(req);
+  if (caller instanceof Response) return caller;
   const sql = getSql();
   if (!sql) return dbNotConfiguredResponse();
   const existing = await findPost(sql, params.id);
   if (!existing) {
-    return Response.json({ error: "Post no encontrado." }, { status: 404 });
+    return Response.json(NOT_FOUND, { status: 404 });
   }
   let body: Record<string, unknown>;
   try {
@@ -108,7 +124,7 @@ export async function PATCH(
   const decision = planPostPatch(
     rowToPost(existing),
     body,
-    await getPrincipal(req.headers),
+    actorFromCaller(caller),
     new Date().toISOString()
   );
   if (!decision.ok) return deniedResponse(decision);
@@ -136,18 +152,18 @@ export async function PATCH(
   return Response.json({ post: rowToPost(rows[0]) });
 }
 
-/** DELETE /api/posts/[id] — eliminar un post (solo Gonzalo). */
+/** DELETE /api/posts/[id] — eliminar un post (owner o aprobador de esa marca). */
 export async function DELETE(
   req: Request,
   { params }: { params: { id: string } }
 ) {
-  const denied = await requireOwner(req);
-  if (denied) return denied;
+  const user = await requireRole(req, APPROVER_ROLES);
+  if (user instanceof Response) return user;
   const sql = getSql();
   if (!sql) return dbNotConfiguredResponse();
   const existing = await findPost(sql, params.id);
-  if (!existing) {
-    return Response.json({ error: "Post no encontrado." }, { status: 404 });
+  if (!existing || !brandAllowed(user, String(existing.brand_id))) {
+    return Response.json(NOT_FOUND, { status: 404 });
   }
   await sql`DELETE FROM posts WHERE id = ${params.id}`;
   return Response.json({ ok: true });

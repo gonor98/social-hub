@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import UserMenu from "./UserMenu";
 
 const LINKS = [
   { href: "/", label: "Panel" },
@@ -46,17 +47,7 @@ export default function Nav() {
               </Link>
             );
           })}
-          <button
-            type="button"
-            onClick={() =>
-              void fetch("/api/auth/logout", { method: "POST" }).finally(() => {
-                window.location.href = "/login";
-              })
-            }
-            className="text-stone-600 hover:text-stone-900"
-          >
-            Salir
-          </button>
+          <UserMenu />
         </nav>
       </div>
     </header>

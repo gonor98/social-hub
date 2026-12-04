@@ -2,13 +2,14 @@
 // Valida el state contra la cookie, intercambia el código por tokens, lee
 // la cuenta en la plataforma y guarda los tokens CIFRADOS en
 // social_accounts. Nunca guarda ni registra tokens en claro.
-// Redirige a /cuentas con el resultado. Exige la sesión de Gonzalo además
-// del state: así nadie más puede colgar una cuenta suya de una marca.
+// Redirige a /cuentas con el resultado. Exige la sesión de una persona owner
+// o aprobador con acceso a la marca además del state: así nadie más puede
+// colgar una cuenta suya de una marca.
 
 import { randomUUID } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
-import { requireOwner } from "@/lib/auth";
+import { APPROVER_ROLES, brandAllowed, requireRole } from "@/lib/auth";
 import { encryptToken } from "@/lib/crypto";
 import { dbNotConfiguredResponse, getSql } from "@/lib/db";
 import {
@@ -41,8 +42,8 @@ export async function GET(
   request: NextRequest,
   { params }: { params: { provider: string } }
 ) {
-  const denied = await requireOwner(request);
-  if (denied) return denied;
+  const user = await requireRole(request, APPROVER_ROLES);
+  if (user instanceof Response) return user;
   const provider = params.provider;
   const search = request.nextUrl.searchParams;
 
@@ -66,6 +67,9 @@ export async function GET(
       null,
       "Sesión OAuth expirada o inválida. Vuelve a iniciar la conexión desde /cuentas."
     );
+  }
+  if (!brandAllowed(user, saved.brandId)) {
+    return redirectWithError(request, null, "No tienes acceso a esta marca.");
   }
   if (search.get("state") !== saved.state) {
     return redirectWithError(

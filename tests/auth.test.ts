@@ -8,12 +8,14 @@ import {
   SESSION_COOKIE,
   checkOwnerPassword,
   createSessionToken,
+  createUserSessionToken,
   getPrincipal,
   isAgentAllowed,
   isCronAllowed,
   secretsEqual,
   verifySessionToken,
 } from "../lib/auth";
+import { readSessionToken, safeNextPath } from "../lib/session";
 import { middleware } from "../middleware";
 
 const OWNER_PASSWORD = "una-frase-larga-de-prueba";
@@ -68,6 +70,31 @@ describe("secretos y sesión", () => {
     const token = await createSessionToken();
     process.env.SESSION_SECRET = "otro-secreto-distinto-0123456789abcdefgh";
     assert.equal(await verifySessionToken(token), false);
+  });
+
+  test("la sesión lleva el id y el rol de la persona; las viejas (v1) ya no sirven", async () => {
+    const token = await createUserSessionToken({ id: "user-1", role: "editor" });
+    assert.match(token, /^v2\./);
+    const claims = await readSessionToken(token);
+    assert.equal(claims?.userId, "user-1");
+    assert.equal(claims?.role, "editor");
+    const now = Math.floor(Date.now() / 1000);
+    assert.equal(await verifySessionToken(`${now + 3600}.firma-vieja`), false);
+    await assert.rejects(createUserSessionToken({ id: "x", role: "jefe" as never }));
+  });
+
+  test("la sesión de respaldo muere si se quita OWNER_PASSWORD", async () => {
+    const token = await createSessionToken();
+    assert.equal(await verifySessionToken(token), true);
+    delete process.env.OWNER_PASSWORD;
+    assert.equal(await verifySessionToken(token), false);
+  });
+
+  test("safeNextPath solo deja rutas internas", () => {
+    assert.equal(safeNextPath("/cola?x=1"), "/cola?x=1");
+    for (const bad of ["https://malo.example", "//malo.example", "/\\malo", "/login", "cola", "/a\nb", 5]) {
+      assert.equal(safeNextPath(bad), "/", String(bad));
+    }
   });
 
   test("contraseña del dueño", async () => {
@@ -140,18 +167,89 @@ describe("middleware", () => {
     assert.match(res.headers.get("location") ?? "", /\/login\?next=%2Fcola$/);
   });
 
-  test("sin OWNER_PASSWORD/SESSION_SECRET la API falla cerrada (503)", async () => {
+  test("sin SESSION_SECRET ni forma de entrar la API falla cerrada (503)", async () => {
     delete process.env.OWNER_PASSWORD;
     delete process.env.SESSION_SECRET;
     const res = await middleware(req("/api/inbox?brand_id=x"));
     assert.equal(res.status, 503);
   });
 
-  test("/login y /api/auth/login son públicos", async () => {
-    for (const path of ["/login", "/api/auth/login"]) {
-      const res = await middleware(req(path, { method: path.startsWith("/api") ? "POST" : "GET" }));
-      assert.equal(res.headers.get("x-middleware-next"), "1", path);
+  test("las pantallas y rutas para entrar son públicas", async () => {
+    for (const [method, path] of [
+      ["GET", "/login"],
+      ["GET", "/login/correo"],
+      ["POST", "/api/auth/login"],
+      ["GET", "/api/auth/google"],
+      ["GET", "/api/auth/google/callback"],
+      ["GET", "/api/auth/apple"],
+      ["POST", "/api/auth/apple/callback"],
+      ["POST", "/api/auth/email"],
+      ["POST", "/api/auth/email/verify"],
+    ] as const) {
+      const res = await middleware(req(path, { method }));
+      assert.equal(res.headers.get("x-middleware-next"), "1", `${method} ${path}`);
     }
+  });
+
+  test("/api/auth/me y /api/users NO son públicos", async () => {
+    assert.equal((await middleware(req("/api/auth/me"))).status, 401);
+    assert.equal((await middleware(req("/api/users"))).status, 401);
+    assert.equal((await middleware(req("/equipo"))).status, 307);
+  });
+
+  test("los agentes y el cron nunca inician sesión ni ven el equipo", async () => {
+    for (const bearer of [MCP_TOKEN, CRON_SECRET]) {
+      const headers = { authorization: `Bearer ${bearer}` };
+      for (const [method, path] of [
+        ["POST", "/api/auth/login"],
+        ["POST", "/api/auth/email"],
+        ["POST", "/api/auth/email/verify"],
+        ["GET", "/api/auth/google"],
+        ["GET", "/api/auth/google/callback"],
+        ["POST", "/api/auth/apple/callback"],
+        ["GET", "/api/auth/me"],
+        ["GET", "/api/users"],
+        ["PATCH", "/api/users/user-1"],
+      ] as const) {
+        const res = await middleware(req(path, { method, headers }));
+        assert.equal(res.status, 403, `${method} ${path}`);
+      }
+    }
+  });
+
+  test("CSRF en las rutas de entrar: otro origen no puede pedir enlaces ni entrar (salvo el regreso de Apple)", async () => {
+    const origin = { origin: "https://malo.example" };
+    for (const path of ["/api/auth/login", "/api/auth/email", "/api/auth/email/verify", "/api/auth/logout"]) {
+      const res = await middleware(req(path, { method: "POST", headers: origin }));
+      assert.equal(res.status, 403, path);
+    }
+    const apple = await middleware(
+      req("/api/auth/apple/callback", { method: "POST", headers: { origin: "https://appleid.apple.com" } })
+    );
+    assert.equal(apple.headers.get("x-middleware-next"), "1");
+  });
+
+  test("el lector solo mira: lee, pero no escribe en la API", async () => {
+    const cookie = `${SESSION_COOKIE}=${await createUserSessionToken({ id: "user-l", role: "lector" })}`;
+    const read = await middleware(req("/api/posts", { headers: { cookie } }));
+    assert.equal(read.headers.get("x-middleware-next"), "1");
+    for (const [method, path] of [
+      ["POST", "/api/posts"],
+      ["PATCH", "/api/posts/p-1"],
+      ["POST", "/api/media"],
+      ["PATCH", "/api/inbox/t-1"],
+    ] as const) {
+      const res = await middleware(req(path, { method, headers: { cookie, origin: BASE } }));
+      assert.equal(res.status, 403, `${method} ${path}`);
+    }
+    const logout = await middleware(req("/api/auth/logout", { method: "POST", headers: { cookie, origin: BASE } }));
+    assert.equal(logout.headers.get("x-middleware-next"), "1");
+  });
+
+  test("editor con sesión: pasa como persona (el rol fino lo revisa cada ruta)", async () => {
+    const cookie = `${SESSION_COOKIE}=${await createUserSessionToken({ id: "user-e", role: "editor" })}`;
+    const res = await middleware(req("/api/posts", { method: "POST", headers: { cookie, origin: BASE } }));
+    assert.equal(res.headers.get("x-middleware-request-x-sh-principal"), "owner");
   });
 
   test("agente: puede crear borradores pero no publicar ni responder", async () => {

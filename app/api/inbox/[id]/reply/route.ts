@@ -1,14 +1,16 @@
 import { randomUUID } from "crypto";
 import { NextRequest } from "next/server";
-import { requireOwnerApproval } from "@/lib/approval";
+import { requireApproval } from "@/lib/approval";
+import { brandAllowed } from "@/lib/auth";
 import { dbNotConfiguredResponse, getSql } from "@/lib/db";
 import { sendInboxReply } from "@/lib/inbox-reply";
 import type { Platform } from "@/lib/types";
 
 // POST /api/inbox/[id]/reply — { body, approved: true }.
-// Solo Gonzalo, con su sesión, desde el Inbox de la web: es él quien da el
-// clic final. Un agente recibe 403 aunque mande approved=true; los agentes
-// dejan un borrador con PATCH /api/inbox/[id] { draft_reply }.
+// Solo una persona owner o aprobador (con acceso a la marca de la cuenta),
+// con su sesión, desde el Inbox de la web: es ella quien da el clic final.
+// Un agente o un editor reciben 403 aunque manden approved=true; dejan un
+// borrador con PATCH /api/inbox/[id] { draft_reply }.
 // Guarda la respuesta y, cuando la plataforma lo permite en v1, la envía; si
 // no, la devuelve como manual para copiar y pegar.
 export async function POST(
@@ -19,8 +21,8 @@ export async function POST(
     body?: unknown;
     approved?: boolean;
   } | null;
-  const denied = await requireOwnerApproval(req, payload);
-  if (denied) return denied;
+  const user = await requireApproval(req, payload);
+  if (user instanceof Response) return user;
   const sql = getSql();
   if (!sql) return dbNotConfiguredResponse();
   const text = typeof payload?.body === "string" ? payload.body.trim() : "";
@@ -31,9 +33,11 @@ export async function POST(
     );
   }
   const threads = (await sql`
-    SELECT id, account_id, platform FROM inbox_threads WHERE id = ${params.id}
-  `) as { id: string; account_id: string; platform: string }[];
-  if (!threads[0]) {
+    SELECT t.id, t.account_id, t.platform, a.brand_id FROM inbox_threads t
+    LEFT JOIN social_accounts a ON a.id = t.account_id
+    WHERE t.id = ${params.id}
+  `) as { id: string; account_id: string; platform: string; brand_id: string | null }[];
+  if (!threads[0] || !brandAllowed(user, threads[0].brand_id)) {
     return Response.json({ error: "Hilo no encontrado." }, { status: 404 });
   }
   const result = await sendInboxReply({

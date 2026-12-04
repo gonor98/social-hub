@@ -8,6 +8,7 @@
 // obligar a pensar en la fuente.
 
 import { randomUUID } from "crypto";
+import { denyBrandAccess, requireBrandWrite } from "@/lib/auth";
 import { getSql, dbNotConfiguredResponse } from "@/lib/db";
 import type { LearningNote } from "@/lib/types";
 
@@ -17,6 +18,8 @@ export async function GET(request: Request) {
 
   const { searchParams } = new URL(request.url);
   const brandId = searchParams.get("brand_id");
+  const denied = await denyBrandAccess(request, brandId);
+  if (denied) return denied;
   if (!brandId) {
     return Response.json(
       { error: "Falta brand_id en la query (?brand_id=...)." },
@@ -49,6 +52,8 @@ export async function POST(request: Request) {
       { status: 400 }
     );
   }
+  const caller = await requireBrandWrite(request, body.brand_id);
+  if (caller instanceof Response) return caller;
   const id = randomUUID();
   const rows = (await sql`
     INSERT INTO learning_notes (id, brand_id, title, body, evidence)

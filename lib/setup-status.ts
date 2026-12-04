@@ -30,20 +30,10 @@ const REQUIRED_COLUMNS: ReadonlyArray<readonly [string, string]> = [
 
 /** Métodos de inicio de sesión opcionales: la fila solo aparece si existe alguna de sus variables. */
 export const LOGIN_METHODS = {
-  google: [
-    ["AUTH_GOOGLE_ID", "AUTH_GOOGLE_SECRET"],
-    ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"],
-  ],
-  apple: [
-    ["AUTH_APPLE_ID", "AUTH_APPLE_SECRET"],
-    ["APPLE_CLIENT_ID", "APPLE_TEAM_ID", "APPLE_KEY_ID", "APPLE_PRIVATE_KEY"],
-  ],
-  email: [
-    ["AUTH_RESEND_KEY", "EMAIL_FROM"],
-    ["RESEND_API_KEY", "EMAIL_FROM"],
-    ["EMAIL_SERVER", "EMAIL_FROM"],
-    ["SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD", "EMAIL_FROM"],
-  ],
+  // Mismos nombres que usa el login (lib/session.ts y app/api/auth/*).
+  google: [["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"]],
+  apple: [["APPLE_CLIENT_ID", "APPLE_TEAM_ID", "APPLE_KEY_ID", "APPLE_PRIVATE_KEY"]],
+  email: [["SMTP_HOST", "SMTP_USER", "SMTP_PASS", "SMTP_FROM"]],
 } as const;
 export type LoginMethod = keyof typeof LOGIN_METHODS;
 

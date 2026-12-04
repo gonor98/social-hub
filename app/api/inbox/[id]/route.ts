@@ -1,19 +1,38 @@
 import { NextRequest } from "next/server";
-import { dbNotConfiguredResponse, getSql } from "@/lib/db";
+import { callerCanEdit, callerCanSeeBrand, readOnlyResponse, requireCaller, type Caller } from "@/lib/auth";
+import { dbNotConfiguredResponse, getSql, type Sql } from "@/lib/db";
 import type { InboxMessage, InboxThread } from "@/lib/types";
 
 const MAX_DRAFT = 5000;
 
+/** true si el hilo existe y quien llama puede ver la marca de su cuenta. */
+async function threadVisible(sql: Sql, caller: Caller, id: string): Promise<boolean> {
+  const rows = (await sql`
+    SELECT a.brand_id FROM inbox_threads t
+    LEFT JOIN social_accounts a ON a.id = t.account_id
+    WHERE t.id = ${id}
+  `) as { brand_id: string | null }[];
+  if (!rows[0]) return false;
+  return callerCanSeeBrand(caller, rows[0].brand_id);
+}
+
 // GET /api/inbox/[id] — hilo con sus mensajes.
 // PATCH /api/inbox/[id] — { needs_follow_up?: boolean, unread?: boolean,
 //   draft_reply?: string | null }. draft_reply es un BORRADOR: nunca se envía
-//   desde aquí; Gonzalo lo revisa y lo manda desde el Inbox de la web.
+//   desde aquí; un owner o aprobador lo revisa y lo manda desde el Inbox de
+//   la web. Editores y agentes pueden dejar borradores; el lector solo mira.
+// Quien no ve la marca de la cuenta del hilo recibe 404.
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: { id: string } }
 ) {
+  const caller = await requireCaller(req);
+  if (caller instanceof Response) return caller;
   const sql = getSql();
   if (!sql) return dbNotConfiguredResponse();
+  if (!(await threadVisible(sql, caller, params.id))) {
+    return Response.json({ error: "Hilo no encontrado." }, { status: 404 });
+  }
   const rows = (await sql`
     SELECT id, account_id, platform, contact_name, contact_handle,
            last_message, unread, needs_follow_up, draft_reply, updated_at
@@ -34,6 +53,9 @@ export async function PATCH(
   req: NextRequest,
   { params }: { params: { id: string } }
 ) {
+  const caller = await requireCaller(req);
+  if (caller instanceof Response) return caller;
+  if (!callerCanEdit(caller)) return readOnlyResponse();
   const sql = getSql();
   if (!sql) return dbNotConfiguredResponse();
   const body = (await req.json().catch(() => null)) as {
@@ -56,8 +78,7 @@ export async function PATCH(
       { status: 400 }
     );
   }
-  const exists = (await sql`SELECT id FROM inbox_threads WHERE id = ${params.id}`) as { id: string }[];
-  if (!exists[0]) {
+  if (!(await threadVisible(sql, caller, params.id))) {
     return Response.json({ error: "Hilo no encontrado." }, { status: 404 });
   }
   // Consultas estáticas (el cliente Neon no expone .query para SET dinámico).
