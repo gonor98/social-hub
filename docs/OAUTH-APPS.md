@@ -48,8 +48,9 @@ sección de cada plataforma.
    - **Instagram** (API de Instagram con inicio de sesión de Facebook).
    - **Inicio de sesión con Facebook** (para conectar las páginas).
 4. Configura la **URI de redirección de OAuth** con la URL de la app:
-   - Local: `http://localhost:3000/api/auth/meta/callback`
-   - Producción: `https://social-hub.vercel.app/api/auth/meta/callback`
+   - Local: `http://localhost:3000/api/oauth/instagram/callback` y `http://localhost:3000/api/oauth/facebook/callback`
+   - Producción: `https://social-hub.vercel.app/api/oauth/instagram/callback` y `https://social-hub.vercel.app/api/oauth/facebook/callback`
+   - La página `/configuracion` de la app muestra las URLs exactas de tu dominio para copiarlas.
 5. Copia el **ID de app** y el **secreto de app** (App secret → Mostrar).
 
 ### Permisos (scopes) a solicitar
@@ -94,8 +95,8 @@ META_APP_SECRET=<secreto de app>
 1. Entra con la cuenta de TikTok de la marca (o la cuenta personal de
    Gonzalo) y crea una app. Nombre sugerido: `Social Hub`.
 2. En **Manage app**, configura la **Redirect URI**:
-   - Local: `http://localhost:3000/api/auth/tiktok/callback`
-   - Producción: `https://social-hub.vercel.app/api/auth/tiktok/callback`
+   - Local: `http://localhost:3000/api/oauth/tiktok/callback`
+   - Producción: `https://social-hub.vercel.app/api/oauth/tiktok/callback`
 3. Copia el **Client key** y el **Client secret**.
 
 ### Permisos (scopes) a solicitar
@@ -138,8 +139,8 @@ TIKTOK_CLIENT_SECRET=<Client secret>
 3. En **APIs y servicios → Credenciales → Crear credenciales → ID de
    cliente de OAuth**, tipo *Aplicación web*. Añade las URIs de
    redirección:
-   - Local: `http://localhost:3000/api/auth/youtube/callback`
-   - Producción: `https://social-hub.vercel.app/api/auth/youtube/callback`
+   - Local: `http://localhost:3000/api/oauth/youtube/callback`
+   - Producción: `https://social-hub.vercel.app/api/oauth/youtube/callback`
 4. Copia el **ID de cliente** y el **secreto de cliente**.
 5. En la **pantalla de consentimiento de OAuth**, añade a Gonzalo como
    usuario de prueba mientras la app esté en modo "Pruebas".
@@ -192,8 +193,8 @@ GA4_SERVICE_ACCOUNT_JSON=<JSON de la cuenta de servicio con acceso a GA4>
    Nombre sugerido: `Social Hub`.
 2. En la configuración de la app, activa **OAuth 2.0** y pon la
    **Callback URI**:
-   - Local: `http://localhost:3000/api/auth/x/callback`
-   - Producción: `https://social-hub.vercel.app/api/auth/x/callback`
+   - Local: `http://localhost:3000/api/oauth/x/callback`
+   - Producción: `https://social-hub.vercel.app/api/oauth/x/callback`
 3. Copia el **Client ID** y el **Client Secret**.
 
 ### Permisos (scopes) a solicitar
@@ -230,8 +231,8 @@ X_CLIENT_SECRET=<Client Secret>
    una **página de empresa** (la de ndg studio o PropMatch) para publicar
    como organización.
 2. En **Auth**, configura la **Redirect URL**:
-   - Local: `http://localhost:3000/api/auth/linkedin/callback`
-   - Producción: `https://social-hub.vercel.app/api/auth/linkedin/callback`
+   - Local: `http://localhost:3000/api/oauth/linkedin/callback`
+   - Producción: `https://social-hub.vercel.app/api/oauth/linkedin/callback`
 3. En **Products**, solicita acceso a:
    - **Share on LinkedIn** (publicar como miembro).
    - **Marketing Developer Platform** (publicar como organización y leer

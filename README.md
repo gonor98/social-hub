@@ -20,8 +20,18 @@ mensual y sin ceder sus datos a un tercero.
   retención, miniaturas, títulos y guiones para adaptarlos a sus marcas.
 - **Repurposing:** convierte un video largo o un post en varias piezas
   cortas (shorts, posts, carruseles).
-- **Servidor MCP:** los agentes de Gonzalo (Claude, Muse, OpenClaw, Hermes,
-  Gemini) leen y dejan borradores en Social Hub con 12 herramientas.
+- **MCP remoto dentro de la app:** los agentes de Gonzalo (Claude Code,
+  Claude.ai, Codex, Gemini CLI, Hermes, OpenClaw) se conectan a
+  `https://<app>/api/mcp` con `MCP_TOKEN`, sin instalar nada, y leen y dejan
+  borradores con 12 herramientas. Muse: puente propuesto en
+  `docs/CONEXION-MCP.md`.
+- **Plugin de Claude Code:** MCP + 6 rutinas en español (semana de marca,
+  cola, reporte, bandeja, reciclaje, alta de marca). Ver abajo.
+- **App instalable:** se instala en el teléfono o la computadora desde el
+  navegador (PWA). Ver `docs/APP-INSTALABLE.md`.
+- **Configuración guiada:** `/configuracion` dice qué está listo y qué falta
+  (base, secretos, login, cada red con su URL de callback, MCP) sin mostrar
+  nunca un valor secreto. `/cuentas` conecta cada red con un clic.
 - **Aprendizajes:** notas guardadas de qué funcionó y qué no, con evidencia.
 
 ## Regla de oro
@@ -38,14 +48,13 @@ cola solo publica eso. Revisión de seguridad: `REVISION-2026-12-03.md`.
 ## Arquitectura
 
 ```
-┌─────────────────────────────┐     HTTP + Bearer MCP_TOKEN
-│  Agentes (Claude, Muse,    │ ───────────────────────────┐
-│  OpenClaw, Hermes, Gemini)  │                            ▼
-└─────────────────────────────┘               ┌────────────────────────┐
-   ▲ stdio / HTTP (mcp/)                      │  App Next.js 14 + TS   │
-   │                                          │  app/  lib/  (Vercel)  │
-   │  Servidor MCP (mcp/)                     └──────────┬─────────────┘
-   └─────────────────────────────────────────────────────┘
+┌─────────────────────────────┐  MCP (HTTP) + Bearer MCP_TOKEN
+│  Agentes (Claude, Codex,    │ ──────────────┐
+│  Gemini, Hermes, OpenClaw)  │               ▼  /api/mcp
+└─────────────────────────────┘   ┌────────────────────────────┐
+                                  │  App Next.js 14 + TS       │
+  Teléfono / compu (PWA) ───────▶ │  app/ lib/ mcp/src (Vercel)│
+                                  └──────────┬─────────────────┘
                                               │ SQL (Neon Postgres)
                                               ▼
                                    ┌────────────────────────┐
@@ -60,8 +69,10 @@ cola solo publica eso. Revisión de seguridad: `REVISION-2026-12-03.md`.
   en `docs/ARQUITECTURA.md`.
 - **Tokens OAuth:** cifrados en reposo con AES-256-GCM (`lib/crypto.ts`);
   la clave vive solo en `ENCRYPTION_KEY`.
-- **Servidor MCP:** paquete aparte en `mcp/` (TypeScript, SDK oficial de
-  Model Context Protocol). Ver `mcp/README.md` y `docs/CONEXION-MCP.md`.
+- **Servidor MCP:** el código vive en `mcp/src` (TypeScript, SDK oficial de
+  Model Context Protocol). La app lo sirve en `/api/mcp` (Streamable HTTP
+  sin sesión, apto para Vercel) y el paquete `mcp/` lo sigue arrancando en
+  local por stdio o HTTP. Ver `docs/CONEXION-MCP.md` y `mcp/README.md`.
 - **Monitoreo:** Datadog opcional, solo para salud del propio sistema
   (no es una fuente de métricas sociales).
 
@@ -75,7 +86,10 @@ cola solo publica eso. Revisión de seguridad: `REVISION-2026-12-03.md`.
 | Analítica | `app/api/analytics/` | Métricas sociales + Google Ads / GA4 |
 | Laboratorio YouTube | `app/api/youtube-lab/` | Búsqueda top y análisis de videos |
 | Repurposing | `app/api/repurposing/` | Piezas derivadas de video/post |
-| Servidor MCP | `mcp/` | 12 herramientas (solo lectura y borradores) |
+| Servidor MCP | `mcp/src`, `app/api/mcp/` | 12 herramientas (solo lectura y borradores), remoto y local |
+| Plugin Claude Code | `plugin/`, `.claude-plugin/` | MCP remoto + 6 rutinas en español |
+| Configuración | `app/configuracion/`, `app/api/setup/status/` | Qué falta, sin mostrar secretos |
+| App instalable | `public/`, `components/PwaInstall.tsx` | Manifiesto, íconos, service worker |
 | Documentación | `docs/` | Arquitectura, setup, OAuth, MCP, límites |
 
 ## Cómo correrlo
@@ -99,14 +113,34 @@ psql "$DATABASE_URL" -f db/schema.sql
 npm run dev        # http://localhost:3000 → /login
 npm test           # pruebas de login, aprobación, cifrado y plataformas
 
-# 6. Servidor MCP (en otra terminal)
-cd mcp && npm install && npm run build && npm start
+# 6. MCP: ya corre dentro de la app en http://localhost:3000/api/mcp
+#    (modo local por stdio, opcional: cd mcp && npm install && npm run build)
 ```
+
+### Conectar agentes y plugin de Claude Code
+
+Define en tu computadora `SOCIAL_HUB_URL` (URL de la app) y
+`SOCIAL_HUB_TOKEN` (el mismo valor que `MCP_TOKEN`), y luego:
+
+```bash
+claude mcp add --transport http social-hub "$SOCIAL_HUB_URL/api/mcp" \
+  --header "Authorization: Bearer $SOCIAL_HUB_TOKEN" --scope user
+```
+
+o instala el plugin dentro de Claude Code:
+
+```
+/plugin marketplace add gonor98/social-hub
+/plugin install social-hub@social-hub
+```
+
+Claude.ai, Codex, Gemini CLI, Hermes, OpenClaw y Muse: `docs/CONEXION-MCP.md`.
 
 El paso a paso completo —crear la base de datos en Neon, aplicar
 `db/schema.sql`, generar `ENCRYPTION_KEY`, desplegar en Vercel Hobby— está
 en `docs/SETUP.md`. Cómo conectar cada red social (apps OAuth, permisos y
-revisiones) está en `docs/OAUTH-APPS.md`.
+revisiones) está en `docs/OAUTH-APPS.md`; ya desplegada, la página
+`/configuracion` te dice qué falta y te da cada URL de callback para copiar.
 
 ## Estructura de carpetas
 
@@ -121,23 +155,29 @@ social-hub/
 │   ├── approval.ts       # Puerta de aprobación (approved=true o 403)
 │   ├── crypto.ts         # Cifrado AES-256-GCM de tokens OAuth
 │   └── db.ts             # Cliente Neon Postgres
-├── mcp/                  # Servidor MCP (paquete aparte)
+├── mcp/                  # Servidor MCP (lo usan la app y el modo local)
 │   ├── package.json      # social-hub-mcp (SDK MCP + zod)
 │   ├── tsconfig.json     # TypeScript strict, module nodenext
-│   ├── README.md         # Cómo arrancar el servidor MCP
+│   ├── README.md         # Cómo arrancar el servidor MCP en local
 │   └── src/
-│       ├── index.ts      # Servidor MCP (stdio + HTTP), cliente HTTP a la app
-│       └── tools/        # Una herramienta o más por archivo
-│           ├── brands.ts / accounts.ts / posts.ts / publish.ts
-│           ├── analytics.ts / youtube.ts / inbox.ts / repurposing.ts
+│       ├── index.ts      # Solo arranque local (stdio + HTTP)
+│       ├── register.ts   # registerAllTools: lista TOOL_REGISTRARS
+│       ├── web.ts        # Puerta remota para /api/mcp (Request/Response)
+│       ├── client.ts     # Cliente HTTP a la API de la app
+│       ├── auth.ts       # Bearer en tiempo constante
+│       └── tools/        # brands, accounts, posts, analytics, youtube, inbox, repurposing
+├── plugin/               # Plugin de Claude Code (.mcp.json + skills/)
+├── .claude-plugin/       # marketplace.json (instalar con /plugin)
+├── public/               # Manifiesto, íconos, sw.js y offline.html (PWA)
 ├── docs/
 │   ├── ARQUITECTURA.md   # Decisiones y porqués
 │   ├── SETUP.md          # Instalación y despliegue paso a paso
 │   ├── OAUTH-APPS.md     # Cómo crear cada app OAuth
-│   ├── CONEXION-MCP.md   # Conectar el MCP a Claude, Muse, OpenClaw, Hermes, Gemini
+│   ├── CONEXION-MCP.md   # Conectar Claude, Claude.ai, Codex, Gemini, Hermes, OpenClaw, Muse
+│   ├── APP-INSTALABLE.md # Instalar Social Hub en el teléfono o la computadora
 │   └── LIMITES.md        # Límites honestos de la v1
 ├── .env.example          # Variables (solo placeholders, nunca valores reales)
-└── package.json          # App Next.js (el MCP tiene su propio package.json)
+└── package.json          # App Next.js (incluye el SDK MCP para /api/mcp)
 ```
 
 ## Costo mensual

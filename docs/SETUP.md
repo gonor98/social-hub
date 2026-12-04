@@ -96,9 +96,15 @@ npm run typecheck  # tsc --noEmit
 npm start          # sirve la build de producción en local
 ```
 
-## 6. Servidor MCP en local
+## 6. Servidor MCP
 
-En otra terminal:
+El MCP ya corre dentro de la app: con `npm run dev` queda en
+`http://localhost:3000/api/mcp` (y en Vercel, en `https://<tu-app>/api/mcp`).
+Exige `Authorization: Bearer <MCP_TOKEN>`. Para conectar Claude Code,
+Claude.ai, Codex, Gemini CLI, Hermes u OpenClaw, sigue
+`docs/CONEXION-MCP.md`.
+
+Modo local por stdio (opcional, mismo código):
 
 ```bash
 cd mcp
@@ -107,49 +113,40 @@ npm run build
 SOCIAL_HUB_URL=http://localhost:3000 MCP_TOKEN=<el-mismo-de-.env.local> npm start
 ```
 
-El servidor queda listo por stdio. Para conectarlo a Claude, Muse,
-OpenClaw, Hermes o Gemini, sigue `docs/CONEXION-MCP.md`. Desde la raíz
-también puedes arrancarlo con `npm run mcp`.
-
 ## 7. Despliegue en Vercel Hobby
 
 1. Sube el repo a GitHub (si aún no está).
 2. En [Vercel](https://vercel.com), **Add New → Project** e importa el
    repositorio. Framework: Next.js (se detecta solo). No cambies el
-   directorio raíz: es la raíz del repo (el MCP no se despliega en Vercel).
+   directorio raíz: es la raíz del repo (el MCP remoto va dentro de la app,
+   en `/api/mcp`).
 3. En **Environment Variables**, añade las mismas variables de `.env.local`,
    con estos cambios:
    - `NEXT_PUBLIC_APP_URL`: la URL que te asigne Vercel
      (p. ej. `https://social-hub.vercel.app`).
    - `DATABASE_URL` y `ENCRYPTION_KEY`: los mismos valores de local.
-   - `MCP_TOKEN`: el mismo token (el servidor MCP remoto lo usará).
+   - `MCP_TOKEN`: el token de los agentes (protege `/api/mcp`).
 4. **Deploy.** Vercel corre `npm run build` y publica la app.
 5. Comprueba la app en su URL y que las 4 marcas aparecen.
+6. Abre **Configuración** (`/configuracion`): te dice qué variable falta,
+   si el esquema está aplicado y te da cada URL de callback para copiar en
+   la consola de cada red. Nunca muestra valores secretos.
 
-### Servidor MCP remoto (opcional)
+### Servidor MCP remoto
 
-El MCP no corre en Vercel: si lo quieres accesible desde fuera de tu
-máquina (p. ej. para Gemini en la nube), levántalo en un servidor o VPS
-con:
-
-```bash
-cd mcp
-npm install && npm run build
-MCP_TRANSPORT=http MCP_PORT=3001 \
-  SOCIAL_HUB_URL=https://social-hub.vercel.app \
-  MCP_TOKEN=<el-mismo-token> npm start
-```
-
-El endpoint queda en `http://<tu-servidor>:3001/mcp`. Sírvelo detrás de
-HTTPS (proxy inverso o túnel) y no expongas el puerto en HTTP plano.
-Ver `mcp/README.md`.
+Ya está incluido: `https://<tu-app>/api/mcp` (Streamable HTTP sin sesión,
+funciona en Vercel Hobby). No hace falta un servidor aparte. Si aun así
+quieres correr el MCP en otra máquina, el paquete `mcp/` tiene modo HTTP
+(`MCP_TRANSPORT=http`, ver `mcp/README.md`); sírvelo siempre detrás de
+HTTPS.
 
 ## 8. Checklist final
 
 - [ ] `npm run dev` abre el panel con las 4 marcas.
 - [ ] `SELECT * FROM brands;` devuelve 4 filas en Neon.
 - [ ] `npm run build` pasa sin errores (app y `mcp/`).
-- [ ] El MCP lista 14 herramientas (`node /tmp/smoke-mcp.mjs`, ver `mcp/README.md`).
+- [ ] `/configuracion` muestra lo básico en "Lista".
+- [ ] El MCP remoto lista 12 herramientas (prueba con `curl` en `docs/CONEXION-MCP.md`).
 - [ ] Al menos una cuenta conectada por OAuth (ver `docs/OAUTH-APPS.md`).
 - [ ] Un borrador creado desde la UI o desde el MCP aparece en la cola.
 
