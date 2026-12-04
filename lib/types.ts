@@ -237,6 +237,8 @@ export type InboxCategory = "venta" | "soporte" | "queja" | "spam" | "otro";
 export type InboxPriority = "alta" | "media" | "baja";
 export type InboxSentiment = "positivo" | "neutral" | "negativo";
 
+export type AutopilotRunStatus = "ok" | "ok_plantillas" | "vacio" | "error";
+
 export interface AutopilotRun {
   id: string;
   brand_id: string;
@@ -244,7 +246,8 @@ export interface AutopilotRun {
   start_date: string;
   days: number;
   platforms: Platform[];
-  status: "ok" | "parcial" | "error";
+  /** ok: todo con IA; ok_plantillas: alguna pieza salió de plantilla; vacio: no había huecos. */
+  status: AutopilotRunStatus;
   provider: string | null;
   model: string | null;
   drafts_created: number;

@@ -56,6 +56,11 @@ function dateLabel(ymd: string, hour: number): string {
   return `${WEEKDAY_NAMES[weekdayOf(ymd)]} ${d} ${months[m - 1]}, ${hhmm(hour)}`;
 }
 
+/** Piezas para N días con una frecuencia semanal f (mínimo 1 si f > 0). */
+export function targetCount(perWeek: number, days: number): number {
+  return perWeek > 0 ? Math.max(1, Math.round((perWeek * days) / 7)) : 0;
+}
+
 export function slotWhen(s: Pick<PlanSlot, "date" | "hour">): string {
   return dateLabel(s.date, s.hour);
 }
@@ -72,12 +77,7 @@ export function planSlots(opts: PlanOptions): PlanSlot[] {
   for (const platform of opts.platforms) {
     const best = opts.bestTimes[platform];
     if (!best) continue;
-    const count =
-      opts.counts?.[platform] ??
-      (() => {
-        const f = weeklyTarget(opts.profile, platform);
-        return f > 0 ? Math.max(1, Math.round((f * days) / 7)) : 0;
-      })();
+    const count = opts.counts?.[platform] ?? targetCount(weeklyTarget(opts.profile, platform), days);
     if (count <= 0) continue;
 
     const candidates = dates

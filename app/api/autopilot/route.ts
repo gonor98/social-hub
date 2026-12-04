@@ -1,0 +1,29 @@
+import { getPrincipal } from "../../../lib/auth";
+import { readJsonObject } from "../../../lib/api-helpers";
+import { aiStatus } from "../../../lib/ai/providers";
+import { listRuns, runAutopilot } from "../../../lib/autopilot-run";
+import { dbNotConfiguredResponse, getSql } from "../../../lib/db";
+
+/** GET /api/autopilot?brand_id= — últimas corridas y qué proveedores de IA hay (sin llaves). */
+export async function GET(req: Request) {
+  const sql = getSql();
+  if (!sql) return dbNotConfiguredResponse();
+  const brandId = new URL(req.url).searchParams.get("brand_id");
+  return Response.json({ runs: await listRuns(sql, brandId), ai: aiStatus() });
+}
+
+/**
+ * POST /api/autopilot — { brand_id, days?=7, start_date?, platforms? }.
+ * Crea BORRADORES por red con fecha propuesta (status draft, approved=false,
+ * ai_generated=true). Nunca aprueba, programa ni publica.
+ */
+export async function POST(req: Request) {
+  const sql = getSql();
+  if (!sql) return dbNotConfiguredResponse();
+  const body = await readJsonObject(req);
+  if (body instanceof Response) return body;
+  const principal = await getPrincipal(req.headers);
+  const outcome = await runAutopilot(sql, body, principal ?? "desconocido");
+  if (!outcome.ok) return Response.json({ error: outcome.error }, { status: outcome.status });
+  return Response.json(outcome, { status: 201 });
+}

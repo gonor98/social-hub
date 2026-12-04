@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { getPrincipal } from "../../../lib/auth";
 import { deniedResponse, planPostCreate } from "../../../lib/approval";
 import { dbNotConfiguredResponse, getSql } from "../../../lib/db";
+import { guardNewPost, postMetaFromRow, savePostExtras } from "../../../lib/post-extras";
 import type { Post, PostKind, PostStatus } from "../../../lib/types";
 
 function parseJsonArray(value: unknown): string[] {
@@ -52,6 +53,7 @@ function rowToPost(row: Record<string, unknown>): Post {
     error: row.error ? String(row.error) : null,
     created_at: String(row.created_at),
     updated_at: String(row.updated_at),
+    ...postMetaFromRow(row),
   };
 }
 
@@ -102,13 +104,13 @@ export async function POST(req: Request) {
   if (!brandId) {
     return Response.json({ error: "brand_id es obligatorio." }, { status: 400 });
   }
-  const decision = planPostCreate(
-    await getPrincipal(req.headers),
-    body,
-    new Date().toISOString()
-  );
+  const principal = await getPrincipal(req.headers);
+  const decision = planPostCreate(principal, body, new Date().toISOString());
   if (!decision.ok) return deniedResponse(decision);
   const { plan } = decision;
+  // Candados de la marca y marca de IA (lib/post-extras.ts).
+  const guard = await guardNewPost(sql, body, principal, plan.approved);
+  if (guard.denied) return guard.denied;
   const text = typeof body.text === "string" ? body.text : "";
   const accountIds = parseJsonArray(body.account_ids);
   const mediaIds = parseJsonArray(body.media_ids);
@@ -119,7 +121,8 @@ export async function POST(req: Request) {
       VALUES (${id}, ${brandId}, ${JSON.stringify(accountIds)}::jsonb, ${plan.kind}, ${text}, ${JSON.stringify(mediaIds)}::jsonb, ${plan.status}, ${plan.scheduled_at}, ${plan.approved}, ${plan.approved_at}, ${plan.approved_by})
       RETURNING *
     `) as Record<string, unknown>[];
-    return Response.json({ post: rowToPost(rows[0]) }, { status: 201 });
+    const saved = await savePostExtras(sql, id, guard.result, guard.annotation);
+    return Response.json({ post: rowToPost(saved ?? rows[0]) }, { status: 201 });
   } catch {
     return Response.json(
       { error: "No se pudo crear el post (¿existe la marca? ¿aplicaste db/schema.sql?)." },
