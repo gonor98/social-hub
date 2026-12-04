@@ -1,7 +1,28 @@
 # Servidor MCP de Social Hub
 
 Servidor MCP (`social-hub-mcp`) que expone el centro de mando de redes sociales
-de Gonzalo Acuña a Claude, Muse, OpenClaw, Hermes y Gemini.
+de Gonzalo Acuña a Claude, Codex, Gemini, Hermes y OpenClaw.
+
+**Lo normal es no correr este paquete:** la app ya sirve el mismo servidor en
+`https://<app>/api/mcp` (ver `../docs/CONEXION-MCP.md`). Este paquete queda
+para el modo local (stdio o HTTP en tu máquina).
+
+## Estructura
+
+| Archivo | Qué hace |
+|---|---|
+| `src/register.ts` | `registerAllTools(server, client)` y la lista `TOOL_REGISTRARS` |
+| `src/web.ts` | `handleMcpWebRequest`: puerta remota sin sesión para `app/api/mcp/route.ts` |
+| `src/client.ts` | `HubClient`, `createHubClient()` y `jsonResult()` |
+| `src/auth.ts` | `bearerMatches()` en tiempo constante |
+| `src/index.ts` | Solo el arranque local (stdio por defecto, HTTP con `MCP_TRANSPORT=http`) |
+| `src/tools/*.ts` | Herramientas: `registerXTools(server, client)` |
+
+Para agregar herramientas: crea `src/tools/<tema>.ts` con
+`export function registerXTools(server: McpServer, client: HubClient)`,
+importa `HubClient` y `jsonResult` de `"../client.js"` (no de `"../index.js"`)
+y suma la función a `TOOL_REGISTRARS` en `src/register.ts`. Queda disponible
+en `/api/mcp` y en el modo local.
 
 El servidor **no habla con las redes sociales**: llama por HTTP a la API REST
 de la app Next.js (variable `SOCIAL_HUB_URL`) con el header
@@ -103,9 +124,12 @@ npm run build   # compila TypeScript (strict) a dist/
 npm start       # node dist/index.js
 ```
 
-El paquete es independiente de la app Next.js: tiene su propio
-`package.json` y `tsconfig.json` (el `tsconfig.json` de la raíz excluye
-`mcp/`). No edites el `package.json` ni el `tsconfig.json` de la raíz.
+El paquete tiene su propio `package.json` y `tsconfig.json`. La app importa
+`src/web.ts`, `src/client.ts` y `src/register.ts` desde `app/api/mcp/route.ts`
+(el `package.json` de la raíz trae las mismas versiones de
+`@modelcontextprotocol/sdk` y `zod`, y `next.config.mjs` resuelve los
+imports `.js` a `.ts`). Mantén las versiones iguales en los dos
+`package.json`.
 
 ## Suposiciones sobre la API de la app
 

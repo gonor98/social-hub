@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "social-hub": {
+      "type": "http",
+      "url": "${SOCIAL_HUB_URL}/api/mcp",
+      "headers": {
+        "Authorization": "Bearer ${SOCIAL_HUB_TOKEN}"
+      }
+    }
+  }
+}

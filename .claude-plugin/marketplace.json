@@ -1,0 +1,14 @@
+{
+  "name": "social-hub",
+  "owner": {
+    "name": "Gonzalo Acuña"
+  },
+  "description": "Plugins de Social Hub para Claude Code.",
+  "plugins": [
+    {
+      "name": "social-hub",
+      "source": "./plugin",
+      "description": "MCP remoto de Social Hub más rutinas en español (semana de marca, cola, reporte, bandeja, reciclaje y alta de marca). Solo borradores: Gonzalo o Nat aprueban en la web."
+    }
+  ]
+}

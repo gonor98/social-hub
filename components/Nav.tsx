@@ -14,6 +14,7 @@ const LINKS = [
   { href: "/analitica", label: "Analítica" },
   { href: "/laboratorio", label: "Laboratorio" },
   { href: "/repurposing", label: "Repurposing" },
+  { href: "/configuracion", label: "Configuración" },
 ];
 
 export default function Nav() {

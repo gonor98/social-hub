@@ -5,8 +5,8 @@
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import type { HubClient } from "../index.js";
-import { jsonResult } from "../index.js";
+import type { HubClient } from "../client.js";
+import { jsonResult } from "../client.js";
 
 export function registerRepurposingTools(server: McpServer, client: HubClient): void {
   server.tool(

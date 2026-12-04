@@ -1,0 +1,12 @@
+{
+  "name": "social-hub",
+  "displayName": "Social Hub",
+  "version": "0.2.0",
+  "description": "Conecta Claude Code al MCP remoto de Social Hub (marcas, cuentas, cola, analítica, inbox, YouTube y repurposing) y agrega rutinas en español. Todo queda como borrador: aprobar, publicar, responder y conectar cuentas lo hace Gonzalo o Nat en la web.",
+  "author": {
+    "name": "Gonzalo Acuña"
+  },
+  "homepage": "https://github.com/gonor98/social-hub",
+  "repository": "https://github.com/gonor98/social-hub",
+  "keywords": ["redes-sociales", "mcp", "borradores", "marcas", "espanol"]
+}

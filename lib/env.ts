@@ -50,5 +50,5 @@ export const ENV_DOCS: Record<string, string> = {
   DATADOG_API_KEY:
     "Opcional. Solo salud del propio sistema (monitoreo de infra), NO métricas sociales.",
   MCP_TOKEN:
-    "Token de los agentes (32+ caracteres): solo leen y crean/editan borradores. Protege también /mcp en modo HTTP.",
+    "Token de los agentes (32+ caracteres): solo leen y crean/editan borradores. Protege el MCP remoto /api/mcp y /mcp en modo HTTP local.",
 };
