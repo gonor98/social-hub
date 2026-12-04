@@ -3,12 +3,15 @@
     "@neondatabase/serverless": "^0.10.4",
     "googleapis": "^144.0.0",
     "next": "^14.2.18",
+    "pg": "8.13.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
   "description": "Centro de mando de redes sociales propio y gratis (multi-marca, publicación, analítica, laboratorio de YouTube, repurposing) + servidor MCP.",
   "devDependencies": {
+    "@electric-sql/pglite": "^0.2.17",
     "@types/node": "^22.0.0",
+    "@types/pg": "8.11.10",
     "@types/react": "^18.3.0",
     "@types/react-dom": "^18.3.0",
     "autoprefixer": "^10.4.20",
@@ -26,7 +29,8 @@
     "mcp": "cd mcp && npm run start",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test tests/*.test.ts"
+    "test": "node --import tsx --test tests/*.test.ts",
+    "db:migrate": "tsx scripts/migrate.ts"
   },
   "version": "0.1.0"
 }
