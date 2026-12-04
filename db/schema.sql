@@ -187,6 +187,84 @@ ALTER TABLE login_tokens ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NUL
 CREATE INDEX IF NOT EXISTS login_tokens_email_idx ON login_tokens (email);
 CREATE INDEX IF NOT EXISTS login_tokens_expires_idx ON login_tokens (expires_at);
 
+-- Multimarca e IA (2026-12-04)
+-- Idempotente. La IA (gratis: Gemini / Groq / OpenRouter ":free" o plantillas)
+-- solo deja BORRADORES: status='draft', approved=false y ai_generated=true con
+-- el proveedor y modelo usados. Nunca aprueba, programa, publica ni envía.
+
+-- Perfil de cada marca: voz, público, pilares, candados y horarios.
+CREATE TABLE IF NOT EXISTS brand_profiles (
+  brand_id TEXT PRIMARY KEY REFERENCES brands(id) ON DELETE CASCADE,
+  voice TEXT NOT NULL DEFAULT '',
+  audience TEXT NOT NULL DEFAULT '',
+  pillars JSONB NOT NULL DEFAULT '[]'::jsonb,
+  banned_words JSONB NOT NULL DEFAULT '[]'::jsonb,
+  required_data JSONB NOT NULL DEFAULT '[]'::jsonb,
+  base_hashtags JSONB NOT NULL DEFAULT '[]'::jsonb,
+  max_hashtags INT,
+  emojis BOOLEAN NOT NULL DEFAULT TRUE,
+  business_hours TEXT NOT NULL DEFAULT '',
+  timezone TEXT NOT NULL DEFAULT 'America/Mexico_City',
+  posting_windows JSONB NOT NULL DEFAULT '{}'::jsonb,
+  frequency JSONB NOT NULL DEFAULT '{}'::jsonb,
+  ai_disclosure_required BOOLEAN NOT NULL DEFAULT FALSE,
+  ai_disclosure_text TEXT NOT NULL DEFAULT 'Contenido creado con apoyo de IA.',
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Cambios al perfil que proponen los agentes: solo Gonzalo los aplica.
+CREATE TABLE IF NOT EXISTS brand_profile_proposals (
+  id TEXT PRIMARY KEY,
+  brand_id TEXT NOT NULL REFERENCES brands(id) ON DELETE CASCADE,
+  proposed JSONB NOT NULL DEFAULT '{}'::jsonb,
+  note TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'pending',
+  created_by TEXT NOT NULL DEFAULT 'agent',
+  ai_generated BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  decided_at TIMESTAMPTZ
+);
+
+-- Marca de IA, red objetivo y candados en cada post.
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS ai_generated BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS ai_provider TEXT;
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS ai_model TEXT;
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS ai_notes TEXT;
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS target_platform TEXT;
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS source_post_id TEXT;
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS guardrail_score INT;
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS guardrail_issues JSONB NOT NULL DEFAULT '[]'::jsonb;
+
+-- Clasificación de la bandeja y borrador de respuesta hecho con IA.
+ALTER TABLE inbox_threads ADD COLUMN IF NOT EXISTS ai_category TEXT;
+ALTER TABLE inbox_threads ADD COLUMN IF NOT EXISTS ai_priority TEXT;
+ALTER TABLE inbox_threads ADD COLUMN IF NOT EXISTS ai_sentiment TEXT;
+ALTER TABLE inbox_threads ADD COLUMN IF NOT EXISTS ai_triaged_at TIMESTAMPTZ;
+ALTER TABLE inbox_threads ADD COLUMN IF NOT EXISTS draft_reply_ai BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE inbox_threads ADD COLUMN IF NOT EXISTS ai_provider TEXT;
+ALTER TABLE inbox_threads ADD COLUMN IF NOT EXISTS ai_model TEXT;
+
+-- Registro de corridas del autopiloto (qué se pidió, qué proveedor respondió).
+CREATE TABLE IF NOT EXISTS autopilot_runs (
+  id TEXT PRIMARY KEY,
+  brand_id TEXT NOT NULL REFERENCES brands(id) ON DELETE CASCADE,
+  requested_by TEXT NOT NULL DEFAULT 'owner',
+  start_date DATE NOT NULL,
+  days INT NOT NULL,
+  platforms JSONB NOT NULL DEFAULT '[]'::jsonb,
+  status TEXT NOT NULL DEFAULT 'ok',
+  provider TEXT,
+  model TEXT,
+  drafts_created INT NOT NULL DEFAULT 0,
+  post_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+  attempts JSONB NOT NULL DEFAULT '[]'::jsonb,
+  error TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS posts_brand_scheduled_idx ON posts (brand_id, scheduled_at);
+CREATE INDEX IF NOT EXISTS autopilot_runs_brand_idx ON autopilot_runs (brand_id, created_at DESC);
+
 -- Marcas iniciales de Gonzalo (se crean también desde la UI).
 INSERT INTO brands (id, name, slug, color, description) VALUES
   ('brand-ndg', 'ndg studio', 'ndg-studio', '#c08a4b', 'Agencia web, SEO e IA en Guadalajara/Zapopan.'),

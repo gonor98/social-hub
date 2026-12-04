@@ -74,6 +74,15 @@ export interface Post {
   error: string | null;
   created_at: string;
   updated_at: string;
+  /** Multimarca e IA (2026-12-04). Opcionales para no romper datos viejos. */
+  ai_generated?: boolean;
+  ai_provider?: string | null;
+  ai_model?: string | null;
+  ai_notes?: string | null;
+  target_platform?: Platform | null;
+  source_post_id?: string | null;
+  guardrail_score?: number | null;
+  guardrail_issues?: GuardrailIssue[];
 }
 
 export interface MediaItem {
@@ -106,6 +115,14 @@ export interface InboxThread {
   needs_follow_up: boolean;
   /** Borrador de respuesta (lo dejan los agentes; Gonzalo lo revisa y envía). */
   draft_reply?: string | null;
+  /** Clasificación con IA (2026-12-04). Nunca envía nada. */
+  ai_category?: InboxCategory | null;
+  ai_priority?: InboxPriority | null;
+  ai_sentiment?: InboxSentiment | null;
+  ai_triaged_at?: string | null;
+  draft_reply_ai?: boolean;
+  ai_provider?: string | null;
+  ai_model?: string | null;
   updated_at: string;
   messages?: InboxMessage[];
 }
@@ -167,4 +184,78 @@ export interface RepurposeJob {
 export interface ApiError {
   error: string;
   details?: string;
+}
+
+// ---------------------------------------------------------------------------
+// Multimarca e IA (2026-12-04)
+// ---------------------------------------------------------------------------
+
+/** Ventana de publicación en hora local de la marca. days: 0=domingo … 6=sábado. */
+export interface PostingWindow {
+  days: number[];
+  start: string; // "HH:MM"
+  end: string; // "HH:MM"
+}
+
+export interface BrandProfile {
+  brand_id: string;
+  voice: string;
+  audience: string;
+  pillars: string[];
+  banned_words: string[];
+  /** Textos que todo post debe llevar (p. ej. el teléfono único). */
+  required_data: string[];
+  base_hashtags: string[];
+  /** Máximo de hashtags por post según la marca (null = el de cada red). */
+  max_hashtags: number | null;
+  emojis: boolean;
+  /** Horario de atención en texto libre (p. ej. "lun-vie 9:00-18:00"). */
+  business_hours: string;
+  timezone: string;
+  posting_windows: Partial<Record<Platform, PostingWindow[]>>;
+  /** Posts por semana que se buscan en cada red. */
+  frequency: Partial<Record<Platform, number>>;
+  ai_disclosure_required: boolean;
+  ai_disclosure_text: string;
+  updated_at: string | null;
+}
+
+export type GuardrailSeverity = "grave" | "aviso";
+
+export interface GuardrailIssue {
+  code: string;
+  severity: GuardrailSeverity;
+  message: string;
+  platform?: Platform;
+}
+
+export interface GuardrailResult {
+  score: number; // 0-10
+  issues: GuardrailIssue[];
+  /** true si hay algún problema grave: no se puede aprobar sin corregir. */
+  blocking: boolean;
+}
+
+export type InboxCategory = "venta" | "soporte" | "queja" | "spam" | "otro";
+export type InboxPriority = "alta" | "media" | "baja";
+export type InboxSentiment = "positivo" | "neutral" | "negativo";
+
+export type AutopilotRunStatus = "ok" | "ok_plantillas" | "vacio" | "error";
+
+export interface AutopilotRun {
+  id: string;
+  brand_id: string;
+  requested_by: string;
+  start_date: string;
+  days: number;
+  platforms: Platform[];
+  /** ok: todo con IA; ok_plantillas: alguna pieza salió de plantilla; vacio: no había huecos. */
+  status: AutopilotRunStatus;
+  provider: string | null;
+  model: string | null;
+  drafts_created: number;
+  post_ids: string[];
+  attempts: { provider: string; model: string; ok: boolean; reason?: string; ms: number }[];
+  error: string | null;
+  created_at: string;
 }

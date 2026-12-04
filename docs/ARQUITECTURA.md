@@ -144,6 +144,64 @@ cruce contenido entre ndg studio, PropMatch, Finple y la marca personal.
 La base de datos lo refuerza con llaves foráneas (`brand_id REFERENCES
 brands(id) ON DELETE CASCADE`).
 
+## Decisión 8: multimarca e IA gratis que solo deja borradores (4-dic-2026)
+
+**Perfil por marca.** `brand_profiles` guarda voz, público, pilares,
+palabras prohibidas, datos obligatorios, hashtags base, emojis sí/no,
+horario, zona horaria, ventanas de publicación y frecuencia objetivo por
+red. Solo la sesión de Gonzalo lo guarda (`PUT /api/brands/[id]/profile`);
+un agente propone cambios en `brand_profile_proposals` y Gonzalo los aplica
+o descarta en `/marcas`.
+
+**Candados.** `checkGuardrails(perfil, post)` (`lib/guardrails.ts`, función
+pura) da un puntaje 0-10 (10 − 4 por grave − 1 por aviso) y la lista de
+problemas: palabra prohibida, falta dato obligatorio, teléfono distinto,
+largo por red, hashtags de más, marcadores de plantilla y aviso de IA
+(graves); enlace no clicable en Instagram/TikTok, hashtags sobre lo
+recomendado y emojis no permitidos (avisos). Corre al crear y editar un
+post y se guarda en `posts.guardrail_score/guardrail_issues`. El freno está
+en el servidor: `POST /api/posts` y `PATCH /api/posts/[id]` responden 422 si
+el post quedaría aprobado o programado con un problema grave. Se agregó
+solo la llamada mínima (`lib/post-extras.ts`); `lib/approval.ts` no cambió.
+
+**IA gratis con respaldo.** `lib/ai/providers.ts` prueba, en orden, Gemini
+(`GEMINI_MODEL`, por defecto Flash-Lite del nivel gratis), Groq
+(`llama-3.3-70b-versatile`, se salta si el pedido no cabe en ~8K
+tokens/min) y OpenRouter (solo modelos `:free`; otro modelo se ignora).
+Llamadas con `fetch` del lado del servidor, con timeout (`AI_TIMEOUT_MS`);
+un 429, 5xx, timeout o respuesta vacía pasa al siguiente. La llave de Gemini
+va en el header `x-goog-api-key`, nunca en la URL, y los errores pasan por
+`redact()`. Sin llaves (o si todos fallan) se usan plantillas deterministas
+(`lib/ai/templates.ts`) que dejan marcadores `[Agrega …]`: los candados los
+marcan como graves para que nadie apruebe una plantilla sin completarla.
+
+**El código decide, el modelo redacta.** Qué red, qué día, a qué hora y con
+qué pilar lo decide `lib/autopilot.ts` (puro): frecuencia objetivo
+prorrateada, días con mejor puntaje separados entre sí, sin repetir días
+que ya tienen post, fechas especiales de México con más peso y pilares en
+rotación. El modelo solo escribe el texto de cada pieza, que luego pasa por
+`finalizeVariant` (CTA, datos obligatorios, aviso de IA, hashtags y largo de
+la red). Así un modelo gratis y chico no puede mover fechas ni aprobar nada.
+
+**Solo borradores.** Autopiloto, reciclaje y bandeja escriben con
+`status='draft'`, `approved=false`, `approved_by=NULL`, `ai_generated=true`
+y `ai_provider/ai_model`. La fecha va en `scheduled_at` como fecha
+PROPUESTA: el publicador solo toma `status='scheduled'` aprobados por
+`owner`. Cualquier post que crea un agente por `POST /api/posts` queda
+`ai_generated=true` aunque no lo diga. La bandeja deja `draft_reply` con
+`draft_reply_ai=true` y no pisa un borrador escrito por una persona. Cada
+corrida del autopiloto queda en `autopilot_runs` con los intentos por
+proveedor (sin llaves).
+
+**Mejores horas.** `computeBestTimes` mezcla las observaciones propias con
+valores por defecto (Sprout Social / Hootsuite / Later 2024-25, en hora de
+México) con un suavizado bayesiano (K=3); con 20 o más publicaciones
+medidas manda lo propio. Limitación honesta: `metric_snapshots` guarda
+ventanas móviles por red y día, no métricas por post, así que el
+desempeño de un post se estima con la foto de su día (o el siguiente)
+entre la mediana de la red. Los reportes toman la última foto del periodo
+y la comparan con la última antes de empezar; no suman días.
+
 ## Lo que esta arquitectura NO resuelve (a propósito)
 
 - **No hay cola de publicación con reintentos automáticos en v1.** Si la

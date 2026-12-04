@@ -35,7 +35,8 @@ export async function GET(
   }
   const rows = (await sql`
     SELECT id, account_id, platform, contact_name, contact_handle,
-           last_message, unread, needs_follow_up, draft_reply, updated_at
+           last_message, unread, needs_follow_up, draft_reply, updated_at,
+           ai_category, ai_priority, ai_sentiment, ai_triaged_at, draft_reply_ai, ai_provider, ai_model
     FROM inbox_threads WHERE id = ${params.id}
   `) as InboxThread[];
   if (!rows[0]) {
@@ -103,7 +104,7 @@ export async function PATCH(
         : null;
     await sql`
       UPDATE inbox_threads
-      SET draft_reply = ${draft}, updated_at = now()
+      SET draft_reply = ${draft}, draft_reply_ai = false, updated_at = now()
       WHERE id = ${params.id}
     `;
   }

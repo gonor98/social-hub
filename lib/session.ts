@@ -334,6 +334,19 @@ export const AGENT_RULES: ReadonlyArray<readonly [string, RegExp]> = [
   ["GET", /^\/api\/inbox$/],
   ["GET", /^\/api\/inbox\/[^/]+$/],
   ["PATCH", /^\/api\/inbox\/[^/]+$/], // seguimiento y borrador de respuesta, nunca envía
+  // Multimarca e IA: leer y dejar borradores o propuestas (nunca aplicar).
+  ["GET", /^\/api\/brands\/[^/]+\/profile$/],
+  ["GET", /^\/api\/brands\/[^/]+\/profile\/proposals$/],
+  ["POST", /^\/api\/brands\/[^/]+\/profile\/proposals$/],
+  ["POST", /^\/api\/guardrails\/check$/],
+  ["GET", /^\/api\/best-times$/],
+  ["GET", /^\/api\/calendar$/],
+  ["GET", /^\/api\/autopilot$/],
+  ["POST", /^\/api\/autopilot$/], // crea borradores, nunca aprueba
+  ["POST", /^\/api\/inbox\/triage$/], // clasifica y deja draft_reply, nunca envía
+  ["GET", /^\/api\/reports$/],
+  ["GET", /^\/api\/recycle$/],
+  ["POST", /^\/api\/recycle$/],
   // MCP remoto: sus herramientas solo leen y crean borradores (mcp/src/register.ts).
   ["POST", /^\/api\/mcp$/],
   ["GET", /^\/api\/mcp$/], // la ruta responde 405

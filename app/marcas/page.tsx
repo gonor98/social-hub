@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Nav from "../../components/Nav";
 import EmptyState from "../../components/EmptyState";
+import BrandProfileEditor from "../../components/BrandProfileEditor";
 import type { Brand } from "../../lib/types";
 
 export default function MarcasPage() {
@@ -15,6 +16,7 @@ export default function MarcasPage() {
   const [description, setDescription] = useState("");
   const [color, setColor] = useState("#c08a4b");
   const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState<Brand | null>(null);
 
   async function load() {
     setLoading(true);
@@ -163,9 +165,17 @@ export default function MarcasPage() {
                   {b.description || "Sin descripción."}
                 </p>
                 <p className="mt-2 text-xs text-stone-400">/{b.slug}</p>
+                <button
+                  type="button"
+                  onClick={() => setEditing(editing?.id === b.id ? null : b)}
+                  className="mt-3 rounded-md border border-stone-300 px-3 py-1 text-xs font-medium text-stone-700"
+                >
+                  {editing?.id === b.id ? "Cerrar perfil" : "Perfil, voz y candados"}
+                </button>
               </article>
             ))}
           </div>
+          {editing && <BrandProfileEditor brandId={editing.id} brandName={editing.name} />}
         </section>
       </main>
     </div>

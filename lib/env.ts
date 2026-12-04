@@ -65,4 +65,13 @@ export const ENV_DOCS: Record<string, string> = {
     "Opcional. Solo salud del propio sistema (monitoreo de infra), NO métricas sociales.",
   MCP_TOKEN:
     "Token de los agentes (32+ caracteres): solo leen y crean/editan borradores. Protege el MCP remoto /api/mcp y /mcp en modo HTTP local.",
+  GEMINI_API_KEY:
+    "Opcional. Llave gratis de Google AI Studio para que la IA redacte borradores. Sin llaves se usan plantillas.",
+  GEMINI_MODEL: "Opcional. Modelo de Gemini (por defecto gemini-3.1-flash-lite, del nivel gratis).",
+  GROQ_API_KEY: "Opcional. Llave gratis de Groq (respaldo si Gemini da 429/5xx). Límite ~8K tokens/min.",
+  GROQ_MODEL: "Opcional. Modelo de Groq (por defecto llama-3.3-70b-versatile).",
+  OPENROUTER_API_KEY: "Opcional. Llave de OpenRouter; solo se usan modelos que terminan en :free.",
+  OPENROUTER_MODEL:
+    "Opcional. Modelo :free de OpenRouter (por defecto meta-llama/llama-3.3-70b-instruct:free). Uno sin :free se ignora.",
+  AI_TIMEOUT_MS: "Opcional. Tiempo máximo por llamada a un modelo antes de pasar al siguiente (por defecto 20000).",
 };

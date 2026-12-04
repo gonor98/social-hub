@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Nav from "../../components/Nav";
+import GuardrailsLive from "../../components/GuardrailsLive";
 import BrandPicker from "../../components/BrandPicker";
 import EmptyState from "../../components/EmptyState";
 import type {
@@ -253,6 +254,7 @@ export default function CompositorPage() {
                     className="mt-1 block w-full rounded-md border border-stone-300 px-3 py-2 text-stone-900"
                   />
                 </label>
+                <GuardrailsLive brandId={brandId} text={text} accountIds={accountIds} kind={kind} />
 
                 <fieldset>
                   <legend className="text-sm font-medium text-stone-700">

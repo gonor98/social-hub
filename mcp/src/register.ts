@@ -22,6 +22,10 @@ import { registerAnalyticsTools } from "./tools/analytics.js";
 import { registerYouTubeTools } from "./tools/youtube.js";
 import { registerInboxTools } from "./tools/inbox.js";
 import { registerRepurposingTools } from "./tools/repurposing.js";
+import { registerBrandProfileTools } from "./tools/brand-profile.js";
+import { registerPlanningTools } from "./tools/planning.js";
+import { registerAiInboxTools } from "./tools/ai-inbox.js";
+import { registerReportTools } from "./tools/reports.js";
 
 export type ToolRegistrar = (server: McpServer, client: HubClient) => void;
 
@@ -34,9 +38,15 @@ export const TOOL_REGISTRARS: readonly ToolRegistrar[] = [
   registerYouTubeTools,
   registerInboxTools,
   registerRepurposingTools,
+  // Multimarca e IA (4-dic-2026): perfil y candados, calendario, mejores
+  // horas, autopiloto, reciclaje, bandeja con IA y reportes. Solo borradores.
+  registerBrandProfileTools,
+  registerPlanningTools,
+  registerAiInboxTools,
+  registerReportTools,
 ];
 
-export const SERVER_INFO = { name: "social-hub-mcp", version: "0.2.0" } as const;
+export const SERVER_INFO = { name: "social-hub-mcp", version: "0.3.0" } as const;
 
 export const SERVER_INSTRUCTIONS =
   "Social Hub: centro de mando de redes de Gonzalo Acuña (varias marcas). " +

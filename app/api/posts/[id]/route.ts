@@ -7,6 +7,7 @@ import {
   requireRole,
 } from "../../../../lib/auth";
 import { actorFromCaller, deniedResponse, planPostPatch } from "../../../../lib/approval";
+import { guardPatchedPost, postMetaFromRow, savePostExtras } from "../../../../lib/post-extras";
 import type { Post, PostKind, PostStatus } from "../../../../lib/types";
 
 function parseJsonArray(value: unknown): string[] {
@@ -57,6 +58,7 @@ function rowToPost(row: Record<string, unknown>): Post {
     error: row.error ? String(row.error) : null,
     created_at: String(row.created_at),
     updated_at: String(row.updated_at),
+    ...postMetaFromRow(row),
   };
 }
 
@@ -129,6 +131,9 @@ export async function PATCH(
   );
   if (!decision.ok) return deniedResponse(decision);
   const next = decision.plan;
+  // Un borrador con un problema grave de los candados no se aprueba ni se programa.
+  const guard = await guardPatchedPost(sql, existing, next);
+  if (guard.denied) return guard.denied;
   // La condición sobre updated_at evita pisar un cambio concurrente (p. ej.
   // que la cola lo esté publicando justo ahora).
   const rows = (await sql`
@@ -149,7 +154,8 @@ export async function PATCH(
       { status: 409 }
     );
   }
-  return Response.json({ post: rowToPost(rows[0]) });
+  const saved = await savePostExtras(sql, params.id, guard.result);
+  return Response.json({ post: rowToPost(saved ?? rows[0]) });
 }
 
 /** DELETE /api/posts/[id] — eliminar un post (owner o aprobador de esa marca). */

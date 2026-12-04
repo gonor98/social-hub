@@ -33,6 +33,22 @@ mensual y sin ceder sus datos a un tercero.
   (base, secretos, login, cada red con su URL de callback, MCP) sin mostrar
   nunca un valor secreto. `/cuentas` conecta cada red con un clic.
 - **Aprendizajes:** notas guardadas de qué funcionó y qué no, con evidencia.
+- **Perfil y candados por marca (`/marcas`):** voz, público, pilares,
+  palabras prohibidas, datos obligatorios (p. ej. el único teléfono),
+  hashtags, emojis, horario, ventanas y frecuencia por red. Cada borrador
+  recibe un puntaje 0-10; con un problema grave no se puede aprobar.
+- **Calendario (`/calendario`):** semana y mes de todas las marcas en su
+  color, filtros y huecos sugeridos según la frecuencia objetivo.
+- **Autopiloto (`/autopiloto`):** "Generar semana" crea borradores por red
+  con fecha propuesta a la mejor hora (pilares, aprendizajes, lo que mejor
+  funcionó y fechas especiales de México), más reciclaje de posts viejos
+  que funcionaron.
+- **Mejores horas:** por marca y red con sus propios datos (y valores por
+  defecto documentados mientras hay pocos).
+- **Inbox con IA:** clasifica (venta, soporte, queja, spam, otro) con
+  prioridad y sentimiento y deja un borrador de respuesta. Nunca envía.
+- **Reportes (`/reportes`):** semanal o mensual por marca, en PDF (imprimir
+  desde el navegador) o markdown.
 
 ## Regla de oro
 
@@ -64,6 +80,13 @@ seguridad: `REVISION-2026-12-03.md`.
 - Código: `lib/session.ts` (cookie firmada, Edge), `lib/users.ts` (usuarios,
   roles, marcas), `lib/oidc.ts` (Google/Apple), `lib/magic-link.ts` y
   `app/api/auth/*`. Paso a paso en `docs/SETUP.md` (sección 4b).
+
+**La IA solo crea borradores.** Usa únicamente modelos gratis (Gemini
+Flash-Lite, Groq, OpenRouter `:free`) y, sin llaves, plantillas. Todo lo que
+genera queda `status='draft'`, `approved=false` y `ai_generated=true` con el
+proveedor y modelo usados; nunca aprueba, programa, publica, responde, da
+like, comenta ni manda DMs. Lo que crea un agente queda marcado como IA
+aunque no lo diga.
 
 ## Arquitectura
 
@@ -110,6 +133,12 @@ seguridad: `REVISION-2026-12-03.md`.
 | Plugin Claude Code | `plugin/`, `.claude-plugin/` | MCP remoto + 6 rutinas en español |
 | Configuración | `app/configuracion/`, `app/api/setup/status/` | Qué falta, sin mostrar secretos |
 | App instalable | `public/`, `components/PwaInstall.tsx` | Manifiesto, íconos, service worker |
+| Perfil y candados | `lib/brand-profile.ts`, `lib/guardrails.ts`, `lib/post-extras.ts` | Voz, reglas y freno de aprobación (422) |
+| IA gratis | `lib/ai/` | Cadena Gemini → Groq → OpenRouter `:free` → plantillas |
+| Calendario y autopiloto | `lib/autopilot.ts`, `lib/autopilot-run.ts`, `app/api/calendar`, `app/api/autopilot` | Plan de N días, huecos, borradores por red |
+| Mejores horas | `lib/best-times.ts`, `app/api/best-times` | Días y horas por red con datos propios |
+| Inbox con IA | `lib/inbox-triage.ts`, `app/api/inbox/triage` | Clasificación y borradores de respuesta |
+| Reportes y reciclaje | `lib/reports.ts`, `lib/recycle.ts`, `app/api/reports`, `app/api/recycle` | Resumen por marca, versiones nuevas de lo que funcionó |
 | Documentación | `docs/` | Arquitectura, setup, OAuth, MCP, límites |
 
 ## Cómo correrlo
@@ -175,7 +204,12 @@ social-hub/
 │   ├── env.ts            # Variables de entorno documentadas
 │   ├── approval.ts       # Puerta de aprobación (approved=true o 403)
 │   ├── crypto.ts         # Cifrado AES-256-GCM de tokens OAuth
-│   └── db.ts             # Cliente Neon Postgres
+│   ├── db.ts             # Neon, Supabase/pg o pglite
+│   ├── ai/               # Proveedores gratis, prompts y plantillas
+│   ├── guardrails.ts     # Candados por marca (puro)
+│   ├── best-times.ts     # Mejores horas (puro)
+│   ├── autopilot.ts      # Plan y huecos del calendario (puro)
+│   └── reports.ts / recycle.ts / fechas-mx.ts / tz.ts
 ├── mcp/                  # Servidor MCP (lo usan la app y el modo local)
 │   ├── package.json      # social-hub-mcp (SDK MCP + zod)
 │   ├── tsconfig.json     # TypeScript strict, module nodenext
@@ -186,7 +220,8 @@ social-hub/
 │       ├── web.ts        # Puerta remota para /api/mcp (Request/Response)
 │       ├── client.ts     # Cliente HTTP a la API de la app
 │       ├── auth.ts       # Bearer en tiempo constante
-│       └── tools/        # brands, accounts, posts, analytics, youtube, inbox, repurposing
+│       └── tools/        # brands, accounts, posts, analytics, youtube, inbox, repurposing,
+│                         # brand-profile, planning, ai-inbox, reports
 ├── plugin/               # Plugin de Claude Code (.mcp.json + skills/)
 ├── .claude-plugin/       # marketplace.json (instalar con /plugin)
 ├── public/               # Manifiesto, íconos, sw.js y offline.html (PWA)
@@ -206,7 +241,9 @@ social-hub/
 $0 en el plan previsto: Vercel Hobby, Neon Postgres gratuito, APIs gratuitas
 dentro de sus cuotas (YouTube Data API) y Datadog opcional. La API de X ya
 es de pago por uso: queda apagada salvo `X_PAID_API_OK=true` (decisión de
-Gonzalo).
+Gonzalo). La IA usa solo niveles gratis (`GEMINI_API_KEY`, `GROQ_API_KEY`,
+`OPENROUTER_API_KEY` con modelos `:free`); sin llaves funciona con
+plantillas.
 Lo que puede costar: cuotas de API si se superan, y las revisiones de app de
 algunas plataformas (ver `docs/LIMITES.md`).
 

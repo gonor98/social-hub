@@ -308,6 +308,24 @@ Para sumar herramientas: archivo nuevo en `mcp/src/tools/` con
 `registerXTools(server, client)` y agregarlo a `TOOL_REGISTRARS` en
 `mcp/src/register.ts`. Sale igual por `/api/mcp` y por el modo local.
 
+Herramientas de multimarca e IA (4-dic-2026; todas dejan solo borradores):
+
+| Herramienta | Endpoint |
+|---|---|
+| `get_brand_profile` | `GET /api/brands/[id]/profile` |
+| `update_brand_profile_draft` | `POST /api/brands/[id]/profile/proposals` |
+| `check_guardrails` | `POST /api/guardrails/check` |
+| `get_calendar` | `GET /api/calendar?from=&to=&brand_id=&platform=&status=` |
+| `suggest_best_times` | `GET /api/best-times?brand_id=&platform=` |
+| `generate_week_drafts` | `POST /api/autopilot` |
+| `list_autopilot_runs` | `GET /api/autopilot?brand_id=` |
+| `suggest_recycles` | `GET /api/recycle?brand_id=` |
+| `create_recycle_draft` | `POST /api/recycle` |
+| `triage_inbox_drafts` | `POST /api/inbox/triage` |
+| `get_weekly_report` | `GET /api/reports?brand_id=&period=&ai=&format=` |
+
+**Suposiciones que la app debe confirmar:**
+
 ## Prompts de ejemplo
 
 1. "Lista mis marcas de Social Hub y dime qué cuentas de ndg studio están

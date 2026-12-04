@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { brandForbiddenResponse, callerBrandScope, callerCanSeeBrand, requireCaller } from "../../../lib/auth";
 import { actorFromCaller, deniedResponse, planPostCreate } from "../../../lib/approval";
 import { dbNotConfiguredResponse, getSql } from "../../../lib/db";
+import { guardNewPost, postMetaFromRow, savePostExtras } from "../../../lib/post-extras";
 import type { Post, PostKind, PostStatus } from "../../../lib/types";
 
 function parseJsonArray(value: unknown): string[] {
@@ -52,6 +53,7 @@ function rowToPost(row: Record<string, unknown>): Post {
     error: row.error ? String(row.error) : null,
     created_at: String(row.created_at),
     updated_at: String(row.updated_at),
+    ...postMetaFromRow(row),
   };
 }
 
@@ -118,6 +120,10 @@ export async function POST(req: Request) {
   );
   if (!decision.ok) return deniedResponse(decision);
   const { plan } = decision;
+  // Candados de la marca y marca de IA (lib/post-extras.ts).
+  const principal = caller.kind === "human" ? "owner" : caller.kind;
+  const guard = await guardNewPost(sql, body, principal, plan.approved);
+  if (guard.denied) return guard.denied;
   const text = typeof body.text === "string" ? body.text : "";
   const accountIds = parseJsonArray(body.account_ids);
   const mediaIds = parseJsonArray(body.media_ids);
@@ -128,7 +134,8 @@ export async function POST(req: Request) {
       VALUES (${id}, ${brandId}, ${JSON.stringify(accountIds)}::jsonb, ${plan.kind}, ${text}, ${JSON.stringify(mediaIds)}::jsonb, ${plan.status}, ${plan.scheduled_at}, ${plan.approved}, ${plan.approved_at}, ${plan.approved_by})
       RETURNING *
     `) as Record<string, unknown>[];
-    return Response.json({ post: rowToPost(rows[0]) }, { status: 201 });
+    const saved = await savePostExtras(sql, id, guard.result, guard.annotation);
+    return Response.json({ post: rowToPost(saved ?? rows[0]) }, { status: 201 });
   } catch {
     return Response.json(
       { error: "No se pudo crear el post (¿existe la marca? ¿aplicaste db/schema.sql?)." },
