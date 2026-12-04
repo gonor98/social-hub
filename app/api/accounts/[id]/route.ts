@@ -2,9 +2,11 @@
 // PATCH /api/accounts/[id] — refresca el token de la cuenta y guarda el
 //   nuevo par cifrado. Meta no usa refresh token: se re-intercambia el
 //   token de larga duración vigente (ver lib/connectors/meta.ts).
+//   Solo owner o aprobador con acceso a la marca de la cuenta.
+// Quien no ve la marca de la cuenta recibe 404.
 
 import { NextRequest, NextResponse } from "next/server";
-import { requireOwner } from "@/lib/auth";
+import { APPROVER_ROLES, brandAllowed, callerCanSeeBrand, requireCaller, requireRole } from "@/lib/auth";
 import { decryptToken, encryptToken } from "@/lib/crypto";
 import { dbNotConfiguredResponse, getSql } from "@/lib/db";
 import { refreshLongLivedToken } from "@/lib/connectors/meta";
@@ -12,22 +14,25 @@ import { getProvider, isSupportedProvider } from "@/lib/connectors/index";
 
 interface AccountRow {
   id: string;
+  brand_id: string;
   platform: string;
   encrypted_access_token: string | null;
   encrypted_refresh_token: string | null;
 }
 
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: { id: string } }
 ) {
+  const caller = await requireCaller(request);
+  if (caller instanceof Response) return caller;
   const sql = getSql();
   if (!sql) return dbNotConfiguredResponse();
   const rows = (await sql`SELECT id, brand_id, platform, display_name, handle, external_id, status, scopes, connected_at, token_expires_at FROM social_accounts WHERE id = ${params.id}`) as Record<
     string,
     unknown
   >[];
-  if (rows.length === 0) {
+  if (rows.length === 0 || !callerCanSeeBrand(caller, String(rows[0].brand_id))) {
     return NextResponse.json(
       { error: "Cuenta no encontrada." },
       { status: 404 }
@@ -40,13 +45,13 @@ export async function PATCH(
   request: NextRequest,
   { params }: { params: { id: string } }
 ) {
-  const denied = await requireOwner(request);
-  if (denied) return denied;
+  const user = await requireRole(request, APPROVER_ROLES);
+  if (user instanceof Response) return user;
   const sql = getSql();
   if (!sql) return dbNotConfiguredResponse();
-  const rows = (await sql`SELECT id, platform, encrypted_access_token, encrypted_refresh_token FROM social_accounts WHERE id = ${params.id}`) as AccountRow[];
+  const rows = (await sql`SELECT id, brand_id, platform, encrypted_access_token, encrypted_refresh_token FROM social_accounts WHERE id = ${params.id}`) as AccountRow[];
   const account = rows[0];
-  if (!account) {
+  if (!account || !brandAllowed(user, String(account.brand_id))) {
     return NextResponse.json(
       { error: "Cuenta no encontrada." },
       { status: 404 }

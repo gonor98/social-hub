@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { getPrincipal } from "../../../lib/auth";
-import { deniedResponse, planPostCreate } from "../../../lib/approval";
+import { brandForbiddenResponse, callerBrandScope, callerCanSeeBrand, requireCaller } from "../../../lib/auth";
+import { actorFromCaller, deniedResponse, planPostCreate } from "../../../lib/approval";
 import { dbNotConfiguredResponse, getSql } from "../../../lib/db";
 import type { Post, PostKind, PostStatus } from "../../../lib/types";
 
@@ -57,14 +57,18 @@ function rowToPost(row: Record<string, unknown>): Post {
 
 /**
  * GET /api/posts?brand_id=&status= — lista de posts.
- * Sin brand_id devuelve los de todas las marcas.
+ * Sin brand_id devuelve los de todas las marcas que quien llama puede ver
+ * (una persona limitada a ciertas marcas solo ve las suyas).
  */
 export async function GET(req: Request) {
+  const caller = await requireCaller(req);
+  if (caller instanceof Response) return caller;
   const sql = getSql();
   if (!sql) return dbNotConfiguredResponse();
   const { searchParams } = new URL(req.url);
   const brandId = searchParams.get("brand_id");
   const status = searchParams.get("status");
+  if (brandId && !callerCanSeeBrand(caller, brandId)) return brandForbiddenResponse();
   let rows: Record<string, unknown>[];
   if (brandId && status) {
     rows = (await sql`SELECT * FROM posts WHERE brand_id = ${brandId} AND status = ${status} ORDER BY created_at DESC`) as Record<string, unknown>[];
@@ -75,18 +79,23 @@ export async function GET(req: Request) {
   } else {
     rows = (await sql`SELECT * FROM posts ORDER BY created_at DESC`) as Record<string, unknown>[];
   }
+  const scope = callerBrandScope(caller);
+  if (scope) rows = rows.filter((r) => scope.includes(String(r.brand_id)));
   return Response.json({ posts: rows.map(rowToPost) });
 }
 
 /**
  * POST /api/posts — crear borrador.
  * Body: { brand_id, kind, text?, account_ids?, media_ids?, scheduled_at?,
- *   approved? }. Todo nace borrador (approved=false). Solo la sesión de
- * Gonzalo puede crear un post aprobado (y programado si trae fecha); un
- * agente que mande approved=true recibe 403. La fecha que proponga un agente
- * se guarda como sugerencia en el borrador, sin programarlo.
+ *   approved? }. Todo nace borrador (approved=false). Solo una persona owner o
+ * aprobador (con acceso a la marca) puede crear un post aprobado (y
+ * programado si trae fecha); un agente o un editor que manden approved=true
+ * reciben 403 y el lector no crea nada. La fecha que proponga un agente o un
+ * editor se guarda como sugerencia en el borrador, sin programarlo.
  */
 export async function POST(req: Request) {
+  const caller = await requireCaller(req);
+  if (caller instanceof Response) return caller;
   const sql = getSql();
   if (!sql) return dbNotConfiguredResponse();
   let body: Record<string, unknown>;
@@ -103,7 +112,7 @@ export async function POST(req: Request) {
     return Response.json({ error: "brand_id es obligatorio." }, { status: 400 });
   }
   const decision = planPostCreate(
-    await getPrincipal(req.headers),
+    actorFromCaller(caller),
     body,
     new Date().toISOString()
   );

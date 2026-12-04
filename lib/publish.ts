@@ -1,14 +1,18 @@
 // Procesador de la cola de publicación.
-// Solo publica posts con status="scheduled", approved=true,
-// approved_by='owner' y scheduled_at vencido. Nada se publica sin
-// aprobación explícita de Gonzalo: la aprobación vive en posts.approved +
-// posts.approved_by y solo la fija su sesión (lib/approval.ts), nunca un
-// agente ni este procesador. Cada intento actualiza status,
-// external_ids y error en la base de datos; los errores de la API se
-// guardan tal cual (sin tokens) para que se vean en la cola.
+// Solo publica posts con status="scheduled", approved=true y scheduled_at
+// vencido, aprobados por una PERSONA que hoy puede aprobar esa marca:
+// posts.approved_by guarda el users.id de quien aprobó (owner o aprobador,
+// activo, en la lista blanca y con acceso a la marca) o el valor viejo
+// 'owner' (dueño de respaldo). La aprobación solo la fija una sesión humana
+// (lib/approval.ts), nunca un agente ni este procesador; y se revisa otra
+// vez al publicar: si a quien aprobó le quitan el permiso, su post no sale.
+// Cada intento actualiza status, external_ids y error en la base de datos;
+// los errores de la API se guardan tal cual (sin tokens) para que se vean en
+// la cola.
 
 import { decryptToken, encryptToken } from "./crypto";
 import { getSql } from "./db";
+import { approverCanPublish } from "./users";
 import { refreshLongLivedToken } from "./connectors/meta";
 import {
   getProvider,
@@ -123,11 +127,12 @@ export async function publishPost(postId: string): Promise<PublishOutcome> {
   if (!post) {
     return { postId, outcome: "failed", error: "Post no encontrado." };
   }
-  if (!post.approved || post.approved_by !== "owner") {
+  if (!post.approved || !(await approverCanPublish(sql, post.approved_by, post.brand_id))) {
     return {
       postId,
       outcome: "skipped",
-      error: "El post no está aprobado por Gonzalo (approved_by='owner'). Nada se publica sin su aprobación desde la web.",
+      error:
+        "El post no tiene una aprobación vigente (owner o aprobador con acceso a la marca). Nada se publica sin aprobación humana desde la web.",
     };
   }
   if (post.status === "published") {
@@ -148,7 +153,9 @@ export async function publishPost(postId: string): Promise<PublishOutcome> {
   // Medios del post, en el orden de media_ids.
   let media: PublishMedia[] = [];
   if (mediaIds.length > 0) {
-    const mediaRows = (await sql`SELECT * FROM media_items WHERE id = ANY(${mediaIds})`) as MediaRow[];
+    // jsonb en vez de ANY($1): lib/db.ts manda los arreglos como texto JSON.
+    const mediaRows = (await sql`SELECT * FROM media_items
+      WHERE id IN (SELECT jsonb_array_elements_text(${JSON.stringify(mediaIds)}::jsonb))`) as MediaRow[];
     const byId = new Map(mediaRows.map((m) => [m.id, m]));
     media = mediaIds
       .map((id) => byId.get(id))
@@ -159,17 +166,21 @@ export async function publishPost(postId: string): Promise<PublishOutcome> {
       }));
   }
 
-  const accountRows = (await sql`SELECT * FROM social_accounts WHERE id = ANY(${accountIds})`) as AccountRow[];
+  // Solo cuentas de la misma marca del post: quien aprobó lo hizo para esa marca.
+  const accountRows = (await sql`SELECT * FROM social_accounts
+    WHERE id IN (SELECT jsonb_array_elements_text(${JSON.stringify(accountIds)}::jsonb))
+      AND brand_id = ${post.brand_id}`) as AccountRow[];
   if (accountRows.length === 0) {
-    await markFailed(sql, postId, "Las cuentas asignadas no existen o fueron desconectadas.");
-    return { postId, outcome: "failed", error: "Las cuentas asignadas no existen o fueron desconectadas." };
+    const msg = "Las cuentas asignadas no existen, fueron desconectadas o son de otra marca.";
+    await markFailed(sql, postId, msg);
+    return { postId, outcome: "failed", error: msg };
   }
 
   // Toma el post de forma atómica: si otra ejecución (cron y dueño a la vez)
   // ya lo está publicando, esta no lo duplica.
   const claimed = (await sql`UPDATE posts SET status = 'publishing', updated_at = now()
     WHERE id = ${postId} AND status NOT IN ('publishing', 'published')
-      AND approved = true AND approved_by = 'owner'
+      AND approved = true AND approved_by = ${post.approved_by}
     RETURNING id`) as { id: string }[];
   if (claimed.length === 0) {
     return { postId, outcome: "skipped", error: "El post ya se está publicando o cambió de estado." };
@@ -293,11 +304,11 @@ async function markFailed(
 }
 
 /**
- * Toma los posts programados, aprobados y vencidos (opcionalmente de una
- * marca) y los publica. Es la función que ejecuta el endpoint
- * POST /api/queue/run y el servidor MCP.
+ * Toma los posts programados, aprobados y vencidos y los publica. Es la
+ * función que ejecuta el endpoint POST /api/queue/run y el servidor MCP.
+ * `brands`: una marca, una lista de marcas (persona limitada) o nada (todas).
  */
-export async function runDuePosts(brandId?: string): Promise<RunDueSummary> {
+export async function runDuePosts(brands?: string | readonly string[] | null): Promise<RunDueSummary> {
   const sql = getSql();
   if (!sql) {
     return {
@@ -316,10 +327,29 @@ export async function runDuePosts(brandId?: string): Promise<RunDueSummary> {
     };
   }
 
+  const scope = brands == null ? null : typeof brands === "string" ? [brands] : [...brands];
+  if (scope && scope.length === 0) {
+    return { processed: 0, published: 0, failed: 0, manual: 0, skipped: 0, results: [] };
+  }
+  // Primer filtro en SQL (quien aprobó sigue activo y con permiso para esa
+  // marca); publishPost lo vuelve a revisar con la lista blanca.
   const due = (
-    brandId
-      ? await sql`SELECT id FROM posts WHERE brand_id = ${brandId} AND status = 'scheduled' AND approved = true AND approved_by = 'owner' AND scheduled_at IS NOT NULL AND scheduled_at <= now() ORDER BY scheduled_at ASC`
-      : await sql`SELECT id FROM posts WHERE status = 'scheduled' AND approved = true AND approved_by = 'owner' AND scheduled_at IS NOT NULL AND scheduled_at <= now() ORDER BY scheduled_at ASC`
+    scope
+      ? await sql`SELECT p.id FROM posts p LEFT JOIN users u ON u.id = p.approved_by
+          WHERE p.brand_id IN (SELECT jsonb_array_elements_text(${JSON.stringify(scope)}::jsonb))
+            AND p.status = 'scheduled' AND p.approved = true
+            AND p.scheduled_at IS NOT NULL AND p.scheduled_at <= now()
+            AND (p.approved_by = 'owner' OR (u.id IS NOT NULL AND u.disabled_at IS NULL
+              AND (u.role = 'owner' OR (u.role = 'aprobador'
+                AND (u.brand_ids = '[]'::jsonb OR u.brand_ids @> jsonb_build_array(p.brand_id))))))
+          ORDER BY p.scheduled_at ASC`
+      : await sql`SELECT p.id FROM posts p LEFT JOIN users u ON u.id = p.approved_by
+          WHERE p.status = 'scheduled' AND p.approved = true
+            AND p.scheduled_at IS NOT NULL AND p.scheduled_at <= now()
+            AND (p.approved_by = 'owner' OR (u.id IS NOT NULL AND u.disabled_at IS NULL
+              AND (u.role = 'owner' OR (u.role = 'aprobador'
+                AND (u.brand_ids = '[]'::jsonb OR u.brand_ids @> jsonb_build_array(p.brand_id))))))
+          ORDER BY p.scheduled_at ASC`
   ) as { id: string }[];
 
   const results: PublishOutcome[] = [];

@@ -3,11 +3,12 @@
 // marca (y el code_verifier PKCE de X) en una cookie segura httpOnly, y
 // redirige a la URL de autorización del proveedor.
 // Query: ?brand_id=<id> (obligatorio, la cuenta queda ligada a esa marca).
-// Solo Gonzalo, con su sesión: conectar una cuenta es un login humano.
+// Solo una persona owner o aprobador con acceso a esa marca, con su sesión:
+// conectar una cuenta es un login humano (nunca un agente).
 
 import { randomUUID } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { requireOwner } from "@/lib/auth";
+import { APPROVER_ROLES, brandAllowed, brandForbiddenResponse, requireRole } from "@/lib/auth";
 import { getSql } from "@/lib/db";
 import {
   getProvider,
@@ -19,8 +20,8 @@ export async function GET(
   request: NextRequest,
   { params }: { params: { provider: string } }
 ) {
-  const denied = await requireOwner(request);
-  if (denied) return denied;
+  const user = await requireRole(request, APPROVER_ROLES);
+  if (user instanceof Response) return user;
   const provider = params.provider;
   if (!isSupportedProvider(provider)) {
     return NextResponse.json(
@@ -35,6 +36,7 @@ export async function GET(
       { status: 400 }
     );
   }
+  if (!brandAllowed(user, brandId)) return brandForbiddenResponse();
   const sql = getSql();
   if (sql) {
     const brand = (await sql`SELECT id FROM brands WHERE id = ${brandId}`) as { id: string }[];

@@ -62,10 +62,13 @@ export interface Post {
   status: PostStatus;
   scheduled_at: string | null;
   published_at: string | null;
-  /** Nada se publica sin aprobación explícita de Gonzalo. */
+  /** Nada se publica sin aprobación explícita de una persona (owner o aprobador). */
   approved: boolean;
   approved_at: string | null;
-  /** Quién aprobó: solo "owner" (sesión de Gonzalo) permite publicar. */
+  /**
+   * Quién aprobó: users.id de un owner/aprobador con acceso a la marca, o el
+   * valor viejo "owner" (dueño de respaldo). Ver lib/users.ts approverCanPublish.
+   */
   approved_by: string | null;
   external_ids: Record<string, string>;
   error: string | null;

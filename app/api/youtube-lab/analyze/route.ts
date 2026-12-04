@@ -6,6 +6,7 @@
 // transcripción (best-effort, null si no hay subtítulos) y guion adaptado.
 // Cuota: videos.list cuesta 1 unidad.
 
+import { requireBrandWrite } from "@/lib/auth";
 import { getSql, dbNotConfiguredResponse } from "@/lib/db";
 import { analyzeVideo } from "@/lib/youtube-lab";
 import type { YouTubeAnalysis } from "@/lib/types";
@@ -24,6 +25,8 @@ export async function POST(request: Request) {
       { status: 400 }
     );
   }
+  const caller = await requireBrandWrite(request, body.brand_id ?? null);
+  if (caller instanceof Response) return caller;
 
   try {
     const analysis = await analyzeVideo(

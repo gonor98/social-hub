@@ -1,65 +1,30 @@
-"use client";
+// /login — entrar a Social Hub. Muestra solo las formas de entrar que están
+// configuradas (Google, Apple, enlace por correo y, escondida, la contraseña
+// de respaldo). Lee variables de entorno en el servidor; nunca las manda al
+// navegador, solo si cada forma está encendida.
 
-import { useState } from "react";
+import type { Metadata } from "next";
+import { loginMethods, ownerAuthConfigured, safeNextPath } from "@/lib/session";
+import LoginForm from "./LoginForm";
 
-/** Solo acepta rutas internas ("/cola"), nunca "//otro-sitio" ni URLs completas. */
-function safeNext(): string {
-  const next = new URLSearchParams(window.location.search).get("next") ?? "/";
-  return next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : "/";
-}
+export const dynamic = "force-dynamic";
 
-export default function LoginPage() {
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
-  const [sending, setSending] = useState(false);
+export const metadata: Metadata = {
+  title: "Entrar — Social Hub",
+  referrer: "no-referrer",
+  robots: { index: false, follow: false },
+};
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    setError("");
-    setSending(true);
-    try {
-      const res = await fetch("/api/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password }),
-      });
-      const data = (await res.json()) as { error?: string };
-      if (!res.ok) throw new Error(data.error ?? `Error ${res.status}`);
-      window.location.href = safeNext();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo iniciar sesión.");
-    } finally {
-      setSending(false);
-    }
-  }
-
-  return (
-    <main className="mx-auto mt-24 max-w-sm px-4">
-      <h1 className="text-2xl font-bold">Social Hub</h1>
-      <p className="mt-1 text-sm text-stone-600">
-        Acceso solo para el dueño. Nada se publica sin tu aprobación.
-      </p>
-      <form onSubmit={(e) => void submit(e)} className="mt-6 space-y-3">
-        <label className="block text-sm font-medium text-stone-700">
-          Contraseña
-          <input
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="mt-1 block w-full rounded-md border border-stone-300 px-3 py-2 text-stone-900"
-            required
-          />
-        </label>
-        {error && <p className="text-sm text-red-700">{error}</p>}
-        <button
-          type="submit"
-          disabled={sending || !password}
-          className="w-full rounded-md bg-stone-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
-        >
-          {sending ? "Entrando…" : "Entrar"}
-        </button>
-      </form>
-    </main>
-  );
+export default function LoginPage({
+  searchParams,
+}: {
+  searchParams: { next?: string | string[]; error?: string | string[] };
+}) {
+  const methods = ownerAuthConfigured()
+    ? loginMethods()
+    : { password: false, google: false, apple: false, email: false };
+  const next = safeNextPath(Array.isArray(searchParams.next) ? searchParams.next[0] : searchParams.next);
+  const rawError = Array.isArray(searchParams.error) ? searchParams.error[0] : searchParams.error;
+  const error = typeof rawError === "string" && /^[a-z_]{1,40}$/.test(rawError) ? rawError : null;
+  return <LoginForm methods={methods} next={next} errorCode={error} />;
 }

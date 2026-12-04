@@ -26,14 +26,34 @@ mensual y sin ceder sus datos a un tercero.
 
 ## Regla de oro
 
-**Nada se publica, envía, comenta ni paga sin la aprobación explícita de
-Gonzalo.** Toda la app pide credencial (`middleware.ts`): la sesión de
-Gonzalo en `/login`, el `MCP_TOKEN` de los agentes o el `CRON_SECRET` del
-cron. Los agentes solo leen y crean/editan borradores (`approved=false`).
-Aprobar, programar, publicar y responder solo se puede con la sesión de
-Gonzalo (`lib/approval.ts`): un `approved=true` mandado por un agente da 403.
-Cada aprobación queda registrada con fecha y `approved_by='owner'`, y la
-cola solo publica eso. Revisión de seguridad: `REVISION-2026-12-03.md`.
+**Nada se publica, envía, comenta ni paga sin la aprobación explícita de una
+persona del equipo con permiso (owner o aprobador).** Toda la app pide
+credencial (`middleware.ts`): una sesión humana en `/login`, el `MCP_TOKEN`
+de los agentes o el `CRON_SECRET` del cron. Los agentes solo leen y
+crean/editan borradores (`approved=false`) y nunca inician sesión.
+Aprobar, programar, publicar, responder y conectar cuentas solo se puede con
+la sesión de un owner o aprobador con acceso a esa marca
+(`lib/approval.ts`): un `approved=true` mandado por un agente o un editor da
+403. Cada aprobación queda registrada con fecha y `approved_by` = id de quien
+aprobó, y la cola solo publica si esa persona sigue activa, en la lista y con
+acceso a la marca (el valor viejo `'owner'` sigue valiendo). Revisión de
+seguridad: `REVISION-2026-12-03.md`.
+
+## Acceso y roles
+
+- **Quién entra:** solo los correos de `OWNER_EMAILS` (siempre owner: Gonzalo
+  y Nat) y `ALLOWED_EMAILS` (entran como editor la primera vez). Nadie más.
+- **Cómo:** "Continuar con Google" (OIDC con PKCE, gratis), enlace por correo
+  de un solo uso (15 min) o, de respaldo, `OWNER_PASSWORD`. "Continuar con
+  Apple" existe pero exige Apple Developer Program (US$99/año): lo decide
+  Gonzalo y está apagado si faltan sus variables.
+- **Roles** (`/equipo`, solo owners): **owner** (todo), **aprobador**
+  (aprueba, programa, publica, responde, conecta cuentas), **editor** (crea y
+  edita borradores) y **lector** (solo mira). A cada persona se le pueden
+  limitar las marcas; no ve ni toca las demás.
+- Código: `lib/session.ts` (cookie firmada, Edge), `lib/users.ts` (usuarios,
+  roles, marcas), `lib/oidc.ts` (Google/Apple), `lib/magic-link.ts` y
+  `app/api/auth/*`. Paso a paso en `docs/SETUP.md` (sección 4b).
 
 ## Arquitectura
 
@@ -89,15 +109,16 @@ npm install
 
 # 3. Variables de entorno (ver docs/SETUP.md para el paso a paso)
 cp .env.example .env.local
-# ... rellena como mínimo DATABASE_URL, ENCRYPTION_KEY, OWNER_PASSWORD,
-#     SESSION_SECRET y MCP_TOKEN (sin login configurado la app no deja entrar)
+# ... rellena como mínimo DATABASE_URL, ENCRYPTION_KEY, SESSION_SECRET,
+#     OWNER_EMAILS, GOOGLE_CLIENT_ID/SECRET (o OWNER_PASSWORD) y MCP_TOKEN
+#     (sin login configurado la app no deja entrar)
 
 # 4. Base de datos (idempotente: vuelve a correrlo tras actualizar)
 psql "$DATABASE_URL" -f db/schema.sql
 
 # 5. Desarrollo y pruebas
 npm run dev        # http://localhost:3000 → /login
-npm test           # pruebas de login, aprobación, cifrado y plataformas
+npm test           # pruebas de login, roles, marcas, aprobación, cifrado y plataformas
 
 # 6. Servidor MCP (en otra terminal)
 cd mcp && npm install && npm run build && npm start

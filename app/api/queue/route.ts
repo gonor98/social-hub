@@ -3,12 +3,15 @@
 // Query: ?brand_id=<id> (obligatorio).
 
 import { NextRequest, NextResponse } from "next/server";
+import { denyBrandAccess } from "@/lib/auth";
 import { dbNotConfiguredResponse, getSql } from "@/lib/db";
 
 export async function GET(request: NextRequest) {
+  const brandId = request.nextUrl.searchParams.get("brand_id");
+  const denied = await denyBrandAccess(request, brandId);
+  if (denied) return denied;
   const sql = getSql();
   if (!sql) return dbNotConfiguredResponse();
-  const brandId = request.nextUrl.searchParams.get("brand_id");
   if (!brandId) {
     return NextResponse.json(
       { error: "Falta brand_id en la query (?brand_id=...)." },

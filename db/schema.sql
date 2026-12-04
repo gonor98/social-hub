@@ -147,6 +147,46 @@ CREATE TABLE IF NOT EXISTS repurpose_jobs (
 ALTER TABLE posts ADD COLUMN IF NOT EXISTS approved_by TEXT;
 ALTER TABLE inbox_threads ADD COLUMN IF NOT EXISTS draft_reply TEXT;
 
+-- Acceso: usuarios y enlaces mágicos (2026-12-04)
+-- Quién entra lo deciden ALLOWED_EMAILS y OWNER_EMAILS (variables de entorno).
+-- Aquí solo se guarda nombre, foto, rol y marcas. Ninguna contraseña.
+-- role: owner | aprobador | editor | lector. brand_ids vacío = todas las marcas.
+-- disabled_at: un owner le quitó el acceso desde /equipo.
+-- posts.approved_by guarda ahora el users.id de quien aprobó (el valor viejo
+-- 'owner' sigue valiendo: es el dueño de respaldo de OWNER_PASSWORD).
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE CHECK (email = lower(email)),
+  name TEXT NOT NULL DEFAULT '',
+  avatar_url TEXT,
+  role TEXT NOT NULL DEFAULT 'editor' CHECK (role IN ('owner', 'aprobador', 'editor', 'lector')),
+  brand_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+  disabled_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_login_at TIMESTAMPTZ
+);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS name TEXT NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'editor';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS brand_ids JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS disabled_at TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT now();
+ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMPTZ;
+
+-- Enlaces para entrar por correo: solo el hash SHA-256 del token (nunca el
+-- token), vencen en 15 minutos y sirven una sola vez (used_at).
+CREATE TABLE IF NOT EXISTS login_tokens (
+  token_hash TEXT PRIMARY KEY,
+  email TEXT NOT NULL,
+  expires_at TIMESTAMPTZ NOT NULL,
+  used_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE login_tokens ADD COLUMN IF NOT EXISTS used_at TIMESTAMPTZ;
+ALTER TABLE login_tokens ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT now();
+CREATE INDEX IF NOT EXISTS login_tokens_email_idx ON login_tokens (email);
+CREATE INDEX IF NOT EXISTS login_tokens_expires_idx ON login_tokens (expires_at);
+
 -- Marcas iniciales de Gonzalo (se crean también desde la UI).
 INSERT INTO brands (id, name, slug, color, description) VALUES
   ('brand-ndg', 'ndg studio', 'ndg-studio', '#c08a4b', 'Agencia web, SEO e IA en Guadalajara/Zapopan.'),

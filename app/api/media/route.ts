@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { callerCanSeeBrand, denyBrandAccess, requireBrandWrite } from "../../../lib/auth";
 import { dbNotConfiguredResponse, getSql } from "../../../lib/db";
 import type { MediaItem } from "../../../lib/types";
 
@@ -17,10 +18,12 @@ function rowToMedia(row: Record<string, unknown>): MediaItem {
 
 /** GET /api/media?brand_id= — medios de una marca. */
 export async function GET(req: Request) {
-  const sql = getSql();
-  if (!sql) return dbNotConfiguredResponse();
   const { searchParams } = new URL(req.url);
   const brandId = searchParams.get("brand_id");
+  const denied = await denyBrandAccess(req, brandId);
+  if (denied) return denied;
+  const sql = getSql();
+  if (!sql) return dbNotConfiguredResponse();
   if (!brandId) {
     return Response.json(
       { error: "brand_id es obligatorio." },
@@ -51,6 +54,8 @@ export async function POST(req: Request) {
   if (!brandId) {
     return Response.json({ error: "brand_id es obligatorio." }, { status: 400 });
   }
+  const caller = await requireBrandWrite(req, brandId);
+  if (caller instanceof Response) return caller;
   let parsed: URL;
   try {
     parsed = new URL(url);
@@ -75,8 +80,11 @@ export async function POST(req: Request) {
 /**
  * DELETE /api/media?id= — eliminar un medio registrado.
  * (Extra dentro de este mismo archivo: la biblioteca necesita borrar.)
+ * Owner, aprobador o editor con acceso a la marca del medio.
  */
 export async function DELETE(req: Request) {
+  const caller = await requireBrandWrite(req, null);
+  if (caller instanceof Response) return caller;
   const sql = getSql();
   if (!sql) return dbNotConfiguredResponse();
   const { searchParams } = new URL(req.url);
@@ -84,11 +92,11 @@ export async function DELETE(req: Request) {
   if (!id) {
     return Response.json({ error: "id es obligatorio." }, { status: 400 });
   }
-  const rows = (await sql`SELECT id FROM media_items WHERE id = ${id}`) as Record<
+  const rows = (await sql`SELECT id, brand_id FROM media_items WHERE id = ${id}`) as Record<
     string,
     unknown
   >[];
-  if (rows.length === 0) {
+  if (rows.length === 0 || !callerCanSeeBrand(caller, String(rows[0].brand_id))) {
     return Response.json({ error: "Medio no encontrado." }, { status: 404 });
   }
   await sql`DELETE FROM media_items WHERE id = ${id}`;

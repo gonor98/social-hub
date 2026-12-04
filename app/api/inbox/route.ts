@@ -1,10 +1,14 @@
 import { NextRequest } from "next/server";
+import { brandForbiddenResponse, callerCanSeeBrand, requireCaller } from "@/lib/auth";
 import { dbNotConfiguredResponse, getSql } from "@/lib/db";
 import type { InboxThread } from "@/lib/types";
 
 // GET /api/inbox?account_id= — hilos de una cuenta.
 // GET /api/inbox?brand_id= — hilos de todas las cuentas de una marca.
+// Una persona limitada a ciertas marcas solo ve el inbox de esas marcas.
 export async function GET(req: NextRequest) {
+  const caller = await requireCaller(req);
+  if (caller instanceof Response) return caller;
   const sql = getSql();
   if (!sql) return dbNotConfiguredResponse();
   const accountId = req.nextUrl.searchParams.get("account_id");
@@ -14,6 +18,15 @@ export async function GET(req: NextRequest) {
       { error: "Falta account_id o brand_id." },
       { status: 400 }
     );
+  }
+  if (brandId && !callerCanSeeBrand(caller, brandId)) return brandForbiddenResponse();
+  if (accountId) {
+    const acc = (await sql`SELECT brand_id FROM social_accounts WHERE id = ${accountId}`) as {
+      brand_id: string;
+    }[];
+    if (acc[0] && !callerCanSeeBrand(caller, String(acc[0].brand_id))) {
+      return brandForbiddenResponse();
+    }
   }
   let threads: InboxThread[];
   if (accountId) {

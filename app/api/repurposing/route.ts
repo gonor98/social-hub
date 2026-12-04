@@ -12,6 +12,7 @@
 // Si no se pasa "analysis" ni "post" ni "outputs", se intenta leer el
 // origen desde la BD (youtube_analyses por video_id, posts por id).
 
+import { callerCanSeeBrand, denyBrandAccess, requireBrandWrite } from "@/lib/auth";
 import { getSql, dbNotConfiguredResponse } from "@/lib/db";
 import {
   repurposeFromVideo,
@@ -27,6 +28,8 @@ export async function GET(request: Request) {
 
   const { searchParams } = new URL(request.url);
   const brandId = searchParams.get("brand_id");
+  const denied = await denyBrandAccess(request, brandId);
+  if (denied) return denied;
   if (!brandId) {
     return Response.json(
       { error: "Falta brand_id en la query (?brand_id=...)." },
@@ -61,6 +64,8 @@ export async function POST(request: Request) {
       { status: 400 }
     );
   }
+  const caller = await requireBrandWrite(request, body.brand_id);
+  if (caller instanceof Response) return caller;
 
   let outputs: RepurposeOutput[];
   if (body.outputs && body.outputs.length > 0) {
@@ -101,6 +106,8 @@ export async function POST(request: Request) {
         LIMIT 1
       `) as unknown as Post[];
       post = rows[0];
+      // Una persona limitada no puede leer posts de otra marca por aquí.
+      if (post && !callerCanSeeBrand(caller, String(post.brand_id))) post = undefined;
     }
     if (!post) {
       return Response.json(

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { APPROVER_ROLES, brandScope, callerBrandScope, requireCaller, requireRole } from "../../../lib/auth";
 import { dbNotConfiguredResponse, getSql } from "../../../lib/db";
 import type { Brand } from "../../../lib/types";
 
@@ -22,19 +23,34 @@ function rowToBrand(row: Record<string, unknown>): Brand {
   };
 }
 
-/** GET /api/brands — lista de marcas. */
-export async function GET() {
+/** GET /api/brands — lista de marcas (una persona limitada solo ve las suyas). */
+export async function GET(req: Request) {
+  const caller = await requireCaller(req);
+  if (caller instanceof Response) return caller;
   const sql = getSql();
   if (!sql) return dbNotConfiguredResponse();
   const rows = (await sql`SELECT * FROM brands ORDER BY created_at ASC`) as Record<
     string,
     unknown
   >[];
-  return Response.json({ brands: rows.map(rowToBrand) });
+  const scope = callerBrandScope(caller);
+  const visible = scope ? rows.filter((r) => scope.includes(String(r.id))) : rows;
+  return Response.json({ brands: visible.map(rowToBrand) });
 }
 
-/** POST /api/brands — crear marca. Body: { name, description?, color? } */
+/**
+ * POST /api/brands — crear marca. Body: { name, description?, color? }
+ * Solo owner o aprobador sin límite de marcas (los agentes no crean marcas).
+ */
 export async function POST(req: Request) {
+  const user = await requireRole(req, APPROVER_ROLES);
+  if (user instanceof Response) return user;
+  if (brandScope(user)) {
+    return Response.json(
+      { error: "Crear marcas es de un owner o de un aprobador con acceso a todas las marcas." },
+      { status: 403 }
+    );
+  }
   const sql = getSql();
   if (!sql) return dbNotConfiguredResponse();
   let body: Record<string, unknown>;

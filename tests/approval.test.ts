@@ -11,6 +11,7 @@ import {
   planPostCreate,
   planPostPatch,
 } from "../lib/approval";
+import type { SessionUser } from "../lib/roles";
 import type { Post } from "../lib/types";
 import { POST as publishRoute } from "../app/api/publish/route";
 import { POST as replyRoute } from "../app/api/inbox/[id]/reply/route";
@@ -18,6 +19,14 @@ import { GET as queueRunGet, POST as queueRunPost } from "../app/api/queue/run/r
 
 const NOW = "2026-12-03T18:00:00.000Z";
 const MCP_TOKEN = "token-de-agente-de-prueba-0123456789abcdef";
+/** Una persona con rol owner (las personas siempre llegan como SessionUser). */
+const OWNER: SessionUser = {
+  id: "user-dueno",
+  email: "ejemplo@dominio.com",
+  name: "Dueño",
+  role: "owner",
+  brandIds: [],
+};
 
 beforeEach(() => {
   process.env.OWNER_PASSWORD = "una-frase-larga-de-prueba";
@@ -65,9 +74,9 @@ describe("checkOwnerApproval (publicar / responder)", () => {
   });
 
   test("dueño sin approved=true: 403; con approved=true: ok", () => {
-    assert.equal(checkOwnerApproval("owner", {}).ok, false);
-    assert.equal(checkOwnerApproval("owner", { approved: "true" }).ok, false);
-    assert.equal(checkOwnerApproval("owner", { approved: true }).ok, true);
+    assert.equal(checkOwnerApproval(OWNER, {}).ok, false);
+    assert.equal(checkOwnerApproval(OWNER, { approved: "true" }).ok, false);
+    assert.equal(checkOwnerApproval(OWNER, { approved: true }).ok, true);
   });
 });
 
@@ -87,16 +96,16 @@ describe("planPostCreate", () => {
   });
 
   test("el dueño puede crear aprobado y programado, y queda registrado", () => {
-    const r = planPostCreate("owner", { approved: true, scheduled_at: "2026-12-10T15:00:00Z" }, NOW);
+    const r = planPostCreate(OWNER, { approved: true, scheduled_at: "2026-12-10T15:00:00Z" }, NOW);
     assert.ok(r.ok);
     assert.equal(r.plan.status, "scheduled");
-    assert.equal(r.plan.approved_by, "owner");
+    assert.equal(r.plan.approved_by, OWNER.id);
     assert.equal(r.plan.approved_at, NOW);
   });
 
   test("kind o fecha inválidos: 400", () => {
-    assert.equal(planPostCreate("owner", { kind: "reel" }, NOW).ok, false);
-    assert.equal(planPostCreate("owner", { scheduled_at: "mañana" }, NOW).ok, false);
+    assert.equal(planPostCreate(OWNER, { kind: "reel" }, NOW).ok, false);
+    assert.equal(planPostCreate(OWNER, { scheduled_at: "mañana" }, NOW).ok, false);
   });
 });
 
@@ -135,7 +144,7 @@ describe("planPostPatch", () => {
   });
 
   test("el dueño también pierde la aprobación si edita sin volver a aprobar", () => {
-    const r = planPostPatch(post(), { text: "Nuevo" }, "owner", NOW);
+    const r = planPostPatch(post(), { text: "Nuevo" }, OWNER, NOW);
     assert.ok(r.ok);
     assert.equal(r.plan.approved, false);
     assert.equal(r.plan.status, "draft");
@@ -143,17 +152,17 @@ describe("planPostPatch", () => {
 
   test("el dueño aprueba y programa en una sola petición", () => {
     const draft = post({ status: "draft", approved: false, approved_at: null, approved_by: null });
-    const r = planPostPatch(draft, { approved: true, status: "scheduled", scheduled_at: "2026-12-06T10:00:00Z", text: "Final" }, "owner", NOW);
+    const r = planPostPatch(draft, { approved: true, status: "scheduled", scheduled_at: "2026-12-06T10:00:00Z", text: "Final" }, OWNER, NOW);
     assert.ok(r.ok);
     assert.equal(r.plan.status, "scheduled");
-    assert.equal(r.plan.approved_by, "owner");
+    assert.equal(r.plan.approved_by, OWNER.id);
     assert.equal(r.plan.approved_at, NOW);
     assert.equal(r.plan.text, "Final");
   });
 
   test("una aprobación vieja sin approved_by='owner' no cuenta", () => {
     const legacy = post({ approved_by: null });
-    const r = planPostPatch(legacy, { status: "scheduled" }, "owner", NOW);
+    const r = planPostPatch(legacy, { status: "scheduled" }, OWNER, NOW);
     assert.equal(!r.ok && r.status, 403);
   });
 
@@ -168,7 +177,7 @@ describe("planPostPatch", () => {
   });
 
   test("un post publicado no se edita", () => {
-    const r = planPostPatch(post({ status: "published" }), { text: "x" }, "owner", NOW);
+    const r = planPostPatch(post({ status: "published" }), { text: "x" }, OWNER, NOW);
     assert.equal(!r.ok && r.status, 409);
   });
 });
