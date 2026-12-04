@@ -10,8 +10,11 @@ const LINKS = [
   { href: "/compositor", label: "Compositor" },
   { href: "/biblioteca", label: "Biblioteca" },
   { href: "/cola", label: "Cola" },
+  { href: "/calendario", label: "Calendario" },
+  { href: "/autopiloto", label: "Autopiloto" },
   { href: "/inbox", label: "Inbox" },
   { href: "/analitica", label: "Analítica" },
+  { href: "/reportes", label: "Reportes" },
   { href: "/laboratorio", label: "Laboratorio" },
   { href: "/repurposing", label: "Repurposing" },
 ];

@@ -137,7 +137,7 @@ export async function GET(req: Request) {
   return Response.json({
     from,
     to,
-    brands: brands.map((b) => ({ id: b.id, name: b.name, color: b.color })),
+    brands: brands.map((b) => ({ id: b.id, name: b.name, color: b.color, timezone: profiles.get(b.id)?.timezone ?? DEFAULT_TZ })),
     items,
     undated,
     gaps,

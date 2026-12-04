@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { Post } from "../lib/types";
 import StatusBadge from "./StatusBadge";
+import { AiBadge, GuardrailBadge } from "./GuardrailBadge";
 
 const KIND_LABELS: Record<string, string> = {
   post: "Publicación",
@@ -42,13 +43,15 @@ export default function PostCard({ post, brandName, children }: PostCardProps) {
             Sin aprobar — no se publica
           </span>
         )}
+        {post.ai_generated && <AiBadge provider={post.ai_provider} model={post.ai_model} />}
+        <GuardrailBadge score={post.guardrail_score} issues={post.guardrail_issues} />
       </div>
       <p className="mt-2 whitespace-pre-wrap text-sm text-stone-800">
         {post.text || "(sin texto)"}
       </p>
       <dl className="mt-3 grid grid-cols-2 gap-1 text-xs text-stone-500 sm:grid-cols-4">
         <div>
-          <dt className="font-medium">Programado</dt>
+          <dt className="font-medium">{post.status === "draft" ? "Fecha propuesta" : "Programado"}</dt>
           <dd>{formatDate(post.scheduled_at)}</dd>
         </div>
         <div>
@@ -64,6 +67,21 @@ export default function PostCard({ post, brandName, children }: PostCardProps) {
           <dd>{post.media_ids.length}</dd>
         </div>
       </dl>
+      {post.guardrail_issues && post.guardrail_issues.length > 0 && (
+        <ul className="mt-2 space-y-0.5 text-xs">
+          {post.guardrail_issues.map((i, n) => (
+            <li key={`${i.code}-${n}`} className={i.severity === "grave" ? "text-red-800" : "text-amber-800"}>
+              {i.severity === "grave" ? "Grave" : "Aviso"}: {i.message}
+            </li>
+          ))}
+        </ul>
+      )}
+      {post.ai_notes && (
+        <details className="mt-2 text-xs text-stone-600">
+          <summary className="cursor-pointer">Notas de la IA</summary>
+          <p className="mt-1 whitespace-pre-wrap">{post.ai_notes}</p>
+        </details>
+      )}
       {post.error && (
         <p className="mt-2 rounded bg-red-50 px-2 py-1 text-xs text-red-800">
           Error: {post.error}

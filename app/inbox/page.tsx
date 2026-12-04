@@ -29,6 +29,8 @@ export default function InboxPage() {
   const [notice, setNotice] = useState("");
   const [endpointPending, setEndpointPending] = useState(false);
   const [sending, setSending] = useState(false);
+  const [triaging, setTriaging] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     getJson<{ brands: Brand[] }>("/api/brands")
@@ -72,7 +74,31 @@ export default function InboxPage() {
         setThreads([]);
       })
       .finally(() => setLoading(false));
-  }, [accountId]);
+  }, [accountId, reloadKey]);
+
+  /** Clasifica los hilos de la marca y deja borradores de respuesta (nunca envía). */
+  async function triage() {
+    setError("");
+    setNotice("");
+    setTriaging(true);
+    try {
+      const res = await fetch("/api/inbox/triage", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ brand_id: brandId }),
+      });
+      const data = (await res.json()) as { error?: string; threads?: { provider: string }[] };
+      if (!res.ok) throw new Error(data.error ?? `Error ${res.status}`);
+      const n = data.threads?.length ?? 0;
+      const via = data.threads?.[0]?.provider === "plantilla" ? " (con plantillas: no hay llave de IA o falló)" : "";
+      setNotice(n ? `${n} hilos clasificados con borrador de respuesta${via}. Nada se envió.` : "No había hilos nuevos por clasificar.");
+      setReloadKey((k) => k + 1);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo clasificar.");
+    } finally {
+      setTriaging(false);
+    }
+  }
 
   const selected = threads.find((t) => t.id === selectedId);
 
@@ -197,6 +223,14 @@ export default function InboxPage() {
               ))}
             </select>
           </label>
+          <button
+            type="button"
+            onClick={() => void triage()}
+            disabled={!brandId || triaging}
+            className="self-end rounded-md bg-violet-700 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+          >
+            {triaging ? "Clasificando…" : "Clasificar y proponer respuestas"}
+          </button>
         </div>
 
         <div className="mt-6 grid gap-4 lg:grid-cols-2">
@@ -240,6 +274,21 @@ export default function InboxPage() {
                       {t.needs_follow_up && (
                         <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">
                           Seguimiento
+                        </span>
+                      )}
+                      {t.ai_category && (
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                            t.ai_priority === "alta" ? "bg-red-100 text-red-900" : "bg-violet-100 text-violet-900"
+                          }`}
+                          title={`Clasificado por ${t.ai_provider ?? "IA"}${t.ai_model ? ` (${t.ai_model})` : ""}`}
+                        >
+                          {t.ai_category} · {t.ai_priority} · {t.ai_sentiment}
+                        </span>
+                      )}
+                      {t.draft_reply && (
+                        <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs text-stone-700">
+                          {t.draft_reply_ai ? "Borrador IA" : "Borrador"}
                         </span>
                       )}
                     </span>
@@ -298,6 +347,12 @@ export default function InboxPage() {
                     </div>
                   ))}
                 </div>
+                {selected.draft_reply_ai && (
+                  <p className="mt-4 rounded bg-violet-50 px-3 py-2 text-xs text-violet-900">
+                    Borrador hecho con IA ({selected.ai_provider === "plantilla" ? "plantilla" : selected.ai_provider ?? "IA"}). Revísalo y
+                    edítalo: no se envía nada sin tu aprobación.
+                  </p>
+                )}
                 <label className="mt-4 block text-sm font-medium text-stone-700">
                   Respuesta
                   <textarea
