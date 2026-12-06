@@ -49,6 +49,8 @@ export default function EquipoPage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
+  const [link, setLink] = useState<{ email: string; url: string; minutes: number } | null>(null);
+  const [copied, setCopied] = useState(false);
 
   async function load() {
     setLoading(true);
@@ -71,6 +73,38 @@ export default function EquipoPage() {
   useEffect(() => {
     void load();
   }, []);
+
+  /** Enlace de entrada de un solo uso para alguien de la lista (para mandarlo por fuera). */
+  async function createLink(email: string) {
+    setBusy(`link:${email}`);
+    setError("");
+    setLink(null);
+    setCopied(false);
+    try {
+      const res = await fetch("/api/users/login-link", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { url?: string; minutes?: number; error?: string };
+      if (!res.ok || !body.url) throw new Error(body.error ?? `Error ${res.status}`);
+      setLink({ email, url: body.url, minutes: body.minutes ?? 15 });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo crear el enlace.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function copyLink() {
+    if (!link) return;
+    try {
+      await navigator.clipboard.writeText(link.url);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  }
 
   async function patch(member: Member, change: Record<string, unknown>, okMessage: string) {
     setBusy(member.id);
@@ -292,18 +326,56 @@ export default function EquipoPage() {
                 </p>
                 <ul className="mt-2 flex flex-wrap gap-2 text-sm">
                   {data.pending.map((email) => (
-                    <li key={email} className="rounded-lg border border-dashed border-stone-300 px-3 py-1.5 text-stone-700">
-                      {email}
+                    <li
+                      key={email}
+                      className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-stone-300 px-3 py-1.5 text-stone-700"
+                    >
+                      <span className="break-all">{email}</span>
+                      <button
+                        type="button"
+                        onClick={() => void createLink(email)}
+                        disabled={busy === `link:${email}`}
+                        className="rounded-md border border-stone-300 bg-white px-2 py-1 text-xs font-medium text-stone-800 hover:bg-stone-50 disabled:opacity-50"
+                      >
+                        {busy === `link:${email}` ? "Creando…" : "Crear enlace de entrada"}
+                      </button>
                     </li>
                   ))}
                 </ul>
               </section>
             )}
 
+            {link && (
+              <section className="mt-4 rounded-xl border border-stone-300 bg-white p-4" aria-live="polite">
+                <h2 className="text-sm font-semibold text-stone-800">Enlace de entrada para {link.email}</h2>
+                <p className="mt-1 text-xs text-stone-600">
+                  Sirve una sola vez y vence en {link.minutes} minutos. Mándaselo tú (WhatsApp o en persona): quien lo
+                  abra entra como esa persona.
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <input
+                    readOnly
+                    value={link.url}
+                    aria-label="Enlace de entrada"
+                    onFocus={(e) => e.currentTarget.select()}
+                    className="min-w-0 flex-1 rounded-md border border-stone-300 bg-stone-50 px-2 py-1.5 font-mono text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void copyLink()}
+                    className="rounded-md bg-stone-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-stone-800"
+                  >
+                    {copied ? "Copiado" : "Copiar"}
+                  </button>
+                </div>
+              </section>
+            )}
+
             <p className="mt-8 text-xs text-stone-500">
               Para dar acceso a alguien nuevo, agrega su correo a ALLOWED_EMAILS en las variables de
-              entorno (Vercel) y vuelve a desplegar. Para quitarlo del todo, sácalo de la lista. Social
-              Hub nunca crea cuentas ni escribe contraseñas por nadie.
+              entorno (Vercel) y vuelve a desplegar. Para quitarlo del todo, sácalo de la lista. Si el
+              correo de entrada todavía no le llega a esa persona, crea aquí su enlace y mándaselo tú.
+              Social Hub nunca crea cuentas fuera de la lista ni escribe contraseñas por nadie.
             </p>
           </>
         )}

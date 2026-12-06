@@ -96,7 +96,7 @@ export async function middleware(req: NextRequest) {
     );
   }
   if (principal === "cron" && !isCronAllowed(req.method, pathname)) {
-    return jsonError(403, "CRON_SECRET solo sirve para /api/queue/run.");
+    return jsonError(403, "CRON_SECRET solo sirve para /api/queue/run y /api/cron/autopilot.");
   }
   if (principal === "owner" && !safe) {
     if (!sameOrigin(req)) return jsonError(403, "Origen no permitido (posible CSRF).");

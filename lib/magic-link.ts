@@ -100,6 +100,29 @@ export async function requestMagicLink(
 }
 
 /**
+ * Enlace de entrada que un owner crea para alguien de la lista (OWNER_EMAILS o
+ * ALLOWED_EMAILS) y le manda por su cuenta (WhatsApp, en persona). Sirve una
+ * vez y vence igual que el de correo. Devuelve null si el correo no está en
+ * la lista o la persona está dada de baja.
+ */
+export async function createLoginLinkFor(
+  emailInput: unknown,
+  deps: { sql: Sql; baseUrl: string; now?: Date }
+): Promise<{ url: string; email: string; expiresAt: string } | null> {
+  const email = normalizeEmail(emailInput);
+  if (!email || !isEmailAllowed(email)) return null;
+  const disabled = await deps.sql`SELECT 1 FROM users WHERE email = ${email} AND disabled_at IS NOT NULL`;
+  if (disabled.length > 0) return null;
+  const now = deps.now ?? new Date();
+  const token = newLoginToken();
+  const expiresAt = new Date(now.getTime() + MAGIC_LINK_TTL_MS).toISOString();
+  await deps.sql`
+    INSERT INTO login_tokens (token_hash, email, expires_at)
+    VALUES (${hashLoginToken(token)}, ${email}, ${expiresAt})`;
+  return { url: magicLinkUrl(deps.baseUrl, token), email, expiresAt };
+}
+
+/**
  * Gasta el token (una sola vez, si no venció) y devuelve la persona que
  * entra, o null. Al usarlo se anulan los demás enlaces pendientes de ese correo.
  */

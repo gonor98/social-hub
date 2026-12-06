@@ -357,6 +357,8 @@ export const AGENT_RULES: ReadonlyArray<readonly [string, RegExp]> = [
 export const CRON_RULES: ReadonlyArray<readonly [string, RegExp]> = [
   ["GET", /^\/api\/queue\/run$/],
   ["POST", /^\/api\/queue\/run$/],
+  // Autopiloto diario: solo deja borradores, y solo si hay IA configurada.
+  ["POST", /^\/api\/cron\/autopilot$/],
 ];
 
 function matches(rules: ReadonlyArray<readonly [string, RegExp]>, method: string, path: string): boolean {
