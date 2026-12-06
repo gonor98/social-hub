@@ -54,16 +54,25 @@ function serialize(v: unknown): unknown {
   return JSON.stringify(v);
 }
 
+type PgModule = typeof import("pg");
+
+/**
+ * `pg` es CommonJS: con webpack las clases llegan arriba y con Node (ESM,
+ * tsx, el build de Vercel) llegan dentro de `default`. Se aceptan las dos formas.
+ */
+export function unwrapPg(mod: PgModule & { default?: PgModule }): PgModule {
+  return typeof mod.Pool === "function" ? mod : (mod.default ?? mod);
+}
+
 function pgClient(url: string): Sql {
   let pool: import("pg").Pool | undefined;
   return async (strings, ...values) => {
     if (!pool) {
-      const { Pool } = await import("pg");
+      const { Pool, types: pgTypes } = unwrapPg(await import("pg"));
       const local = /@(localhost|127\.0\.0\.1)[:/]/.test(url);
       // TLS siempre verificado fuera de localhost. Si el proveedor firma con
       // su propia CA (Supabase), se pega su certificado en DATABASE_CA_CERT.
       const ca = process.env.DATABASE_CA_CERT?.replace(/\\n/g, "\n");
-      const pgTypes = (await import("pg")).types;
       pool = new Pool({
         connectionString: url,
         max: 3,
