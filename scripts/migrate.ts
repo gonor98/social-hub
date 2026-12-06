@@ -1,6 +1,7 @@
 // Aplica db/schema.sql con el mismo controlador que usa la app (Neon, `pg` o
 // pglite). Es idempotente: se puede correr cada vez que se actualiza el código.
 //   DATABASE_URL=... npm run db:migrate
+// En Vercel corre solo antes de cada build (script vercel-build).
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -27,10 +28,21 @@ export async function migrate(): Promise<number> {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  // --si-hay-base: en el build de Vercel, sin DATABASE_URL no hace nada (vistas
+  // previas sin base); con DATABASE_URL aplica el esquema y, si falla, detiene
+  // el build para no publicar una app sin tablas.
+  if (process.argv.includes("--si-hay-base") && !process.env.DATABASE_URL) {
+    console.log("Sin DATABASE_URL: no se aplica el esquema.");
+    process.exit(0);
+  }
   migrate()
-    .then((n) => console.log(`Esquema aplicado: ${n} sentencias.`))
+    .then((n) => {
+      console.log(`Esquema aplicado: ${n} sentencias.`);
+      process.exit(0);
+    })
     .catch((e) => {
-      console.error(e instanceof Error ? e.message : e);
+      // Solo el mensaje: nunca la URL de conexión.
+      console.error(`No se pudo aplicar el esquema: ${e instanceof Error ? e.message : e}`);
       process.exit(1);
     });
 }
