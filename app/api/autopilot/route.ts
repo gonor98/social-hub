@@ -4,6 +4,7 @@ import { readJsonObject } from "../../../lib/api-helpers";
 import { aiStatus } from "../../../lib/ai/providers";
 import { listRuns, runAutopilot } from "../../../lib/autopilot-run";
 import { dbNotConfiguredResponse, getSql } from "../../../lib/db";
+import { notifyNewDrafts } from "../../../lib/push";
 
 /**
  * GET /api/autopilot?brand_id= — últimas corridas y qué proveedores de IA hay (sin llaves).
@@ -34,5 +35,6 @@ export async function POST(req: Request) {
   const principal = await getPrincipal(req.headers);
   const outcome = await runAutopilot(sql, body, principal ?? "desconocido");
   if (!outcome.ok) return Response.json({ error: outcome.error }, { status: outcome.status });
+  if (who.kind === "agent" && outcome.drafts.length > 0) await notifyNewDrafts(sql, outcome.run.brand_id);
   return Response.json(outcome, { status: 201 });
 }

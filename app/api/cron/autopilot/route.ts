@@ -10,6 +10,7 @@ import { NextResponse } from "next/server";
 import { aiStatus } from "@/lib/ai/providers";
 import { runAutopilot } from "@/lib/autopilot-run";
 import { dbNotConfiguredResponse, getSql } from "@/lib/db";
+import { notifyNewDrafts } from "@/lib/push";
 import { getCaller } from "@/lib/users";
 
 export const dynamic = "force-dynamic";
@@ -49,5 +50,7 @@ export async function POST(request: Request) {
   }
   const outcome = await runAutopilot(sql, { brand_id: brandId, days: DAILY_AUTOPILOT_DAYS }, "cron");
   if (!outcome.ok) return NextResponse.json({ error: outcome.error }, { status: outcome.status });
+  // Avisa a quien aprueba que hay borradores nuevos (nunca falla ni bloquea).
+  if (outcome.drafts.length > 0) await notifyNewDrafts(sql, brandId);
   return NextResponse.json(outcome, { status: 201 });
 }

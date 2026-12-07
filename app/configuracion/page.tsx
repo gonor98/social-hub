@@ -296,6 +296,22 @@ export default function ConfiguracionPage() {
                 state="ok"
                 note="Android y Chrome/Edge: botón «Instalar app» abajo a la derecha (o menú ⋮ > Instalar app). iPhone/iPad: en Safari, Compartir > Agregar a pantalla de inicio."
               />
+              <Row
+                id="avisos-push"
+                label="Avisos push para aprobar desde el celular"
+                state={s.push.configured ? "ok" : "missing"}
+                note={
+                  s.push.configured
+                    ? "Listos. Cada persona que aprueba los activa en /cola con «Activar avisos» en su dispositivo (en iPhone, desde la app instalada)."
+                    : "Opcional y gratis. Sin estas llaves todo funciona igual; solo no llegan avisos de borradores nuevos."
+                }
+                envVars={["VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"]}
+                steps={[
+                  "En tu computadora corre «npx web-push generate-vapid-keys» y guarda las dos llaves.",
+                  "Pega la pública en VAPID_PUBLIC_KEY y la privada en VAPID_PRIVATE_KEY (solo en Vercel, nunca en un chat).",
+                  "VAPID_SUBJECT es tu contacto: «mailto:tu@correo.com» o la URL de la app. Vuelve a desplegar.",
+                ]}
+              />
             </ul>
           </>
         )}

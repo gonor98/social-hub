@@ -5,6 +5,7 @@ import Nav from "../../components/Nav";
 import BrandPicker from "../../components/BrandPicker";
 import PostCard from "../../components/PostCard";
 import EmptyState from "../../components/EmptyState";
+import PushToggle from "../../components/PushToggle";
 import type { Brand, Post, PostStatus } from "../../lib/types";
 
 async function getJson<T>(url: string): Promise<T> {
@@ -36,7 +37,13 @@ export default function ColaPage() {
     getJson<{ brands: Brand[] }>("/api/brands")
       .then((d) => {
         setBrands(d.brands);
-        if (d.brands.length > 0) setBrandId(d.brands[0].id);
+        // Al tocar un aviso push se abre /cola?brand_id=…&status=draft.
+        const params = new URLSearchParams(window.location.search);
+        const asked = params.get("brand_id");
+        const askedStatus = params.get("status");
+        if (STATUS_FILTERS.some((f) => f.id && f.id === askedStatus)) setStatus(askedStatus as PostStatus);
+        const first = d.brands.find((b) => b.id === asked) ?? d.brands[0];
+        if (first) setBrandId(first.id);
       })
       .catch((e: unknown) => {
         const msg = e instanceof Error ? e.message : "Error al cargar marcas.";
@@ -141,6 +148,8 @@ export default function ColaPage() {
           sirve desde /api/posts (mismo origen de datos, sin endpoint
           /api/queue separado).
         </p>
+
+        <PushToggle />
 
         {dbError && (
           <div className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
