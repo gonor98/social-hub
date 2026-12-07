@@ -8,6 +8,7 @@ import { getEnv } from "./env";
 import { getSql } from "./db";
 import { encryptToken } from "./crypto";
 import { isAgentAllowed } from "./auth";
+import { pushConfig } from "./push";
 import type { Platform } from "./types";
 
 /** Tablas y columnas mínimas que confirman que db/schema.sql ya se aplicó. */
@@ -93,6 +94,10 @@ export interface SetupStatus {
     email: boolean | null;
   };
   networks: Record<Platform, NetworkStatus>;
+  /** Avisos push de la app instalable (VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY y VAPID_SUBJECT válidas). */
+  push: {
+    configured: boolean;
+  };
   extras: {
     xPaidApiAllowed: boolean;
     youtubeLabApiKey: boolean;
@@ -223,6 +228,7 @@ export async function getSetupStatus(
       email: loginState("email"),
     },
     networks,
+    push: { configured: pushConfig() !== null },
     extras: {
       xPaidApiAllowed,
       youtubeLabApiKey: has("YOUTUBE_API_KEY"),

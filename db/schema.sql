@@ -272,3 +272,22 @@ INSERT INTO brands (id, name, slug, color, description) VALUES
   ('brand-finple', 'Finple', 'finple', '#1f8a70', 'Fintech de educación financiera gamificada.'),
   ('brand-personal', 'Gonzalo Acuña', 'gonzalo-acuna', '#b07d2a', 'Marca personal — conferencista.')
 ON CONFLICT (id) DO NOTHING;
+
+-- Avisos push de la app instalable (Web Push / VAPID). Una fila por navegador
+-- o teléfono de una persona; se borra sola si la persona se elimina o si el
+-- servicio de push reporta la suscripción caducada (404/410).
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  endpoint TEXT NOT NULL UNIQUE,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS push_subscriptions_user_idx ON push_subscriptions (user_id);
+
+-- Último aviso de borradores por marca: freno para no avisar de más.
+CREATE TABLE IF NOT EXISTS push_brand_notices (
+  brand_id TEXT PRIMARY KEY REFERENCES brands(id) ON DELETE CASCADE,
+  last_sent_at TIMESTAMPTZ NOT NULL
+);

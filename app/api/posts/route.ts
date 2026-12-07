@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { brandForbiddenResponse, callerBrandScope, callerCanSeeBrand, requireCaller } from "../../../lib/auth";
 import { actorFromCaller, deniedResponse, planPostCreate } from "../../../lib/approval";
 import { dbNotConfiguredResponse, getSql } from "../../../lib/db";
+import { notifyNewDrafts } from "../../../lib/push";
 import { guardNewPost, postMetaFromRow, savePostExtras } from "../../../lib/post-extras";
 import type { Post, PostKind, PostStatus } from "../../../lib/types";
 
@@ -135,6 +136,8 @@ export async function POST(req: Request) {
       RETURNING *
     `) as Record<string, unknown>[];
     const saved = await savePostExtras(sql, id, guard.result, guard.annotation);
+    // Un agente dejó un borrador: avisa a quien aprueba (nunca falla ni bloquea).
+    if (caller.kind === "agent" && plan.status === "draft") await notifyNewDrafts(sql, brandId);
     return Response.json({ post: rowToPost(saved ?? rows[0]) }, { status: 201 });
   } catch {
     return Response.json(

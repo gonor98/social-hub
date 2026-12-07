@@ -2,6 +2,7 @@ import { denyBrandAccess, requireBrandWrite } from "../../../lib/users";
 import { badRequest, readJsonObject } from "../../../lib/api-helpers";
 import { dbNotConfiguredResponse, getSql } from "../../../lib/db";
 import { loadBrand } from "../../../lib/hub-data";
+import { notifyNewDrafts } from "../../../lib/push";
 import { createRecycleDrafts, recycleCandidates } from "../../../lib/recycle-run";
 
 /** GET /api/recycle?brand_id= — posts de hace más de 60 días que funcionaron arriba del promedio. */
@@ -29,5 +30,8 @@ export async function POST(req: Request) {
   if (who instanceof Response) return who;
   const outcome = await createRecycleDrafts(sql, body);
   if (!outcome.ok) return Response.json({ error: outcome.error }, { status: outcome.status });
+  if (who.kind === "agent" && outcome.drafts.length > 0 && typeof body.brand_id === "string") {
+    await notifyNewDrafts(sql, body.brand_id);
+  }
   return Response.json(outcome, { status: 201 });
 }

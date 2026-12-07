@@ -18,6 +18,9 @@ export const ENV_DOCS: Record<string, string> = {
   DATABASE_URL: "Postgres (Neon, plan gratuito) para persistencia.",
   ENCRYPTION_KEY: "Clave de 32 bytes en hex para cifrar tokens OAuth.",
   NEXT_PUBLIC_APP_URL: "URL pública de la app en Vercel.",
+  VAPID_PUBLIC_KEY: "Llave pública VAPID para los avisos push (npx web-push generate-vapid-keys).",
+  VAPID_PRIVATE_KEY: "Llave privada VAPID de los avisos push. Secreta: solo en Vercel.",
+  VAPID_SUBJECT: "Contacto de los avisos push: mailto:tu@correo o https://tu-app.vercel.app.",
   OWNER_PASSWORD:
     "Contraseña de respaldo para /login (12+ caracteres). Entra como el primer correo de OWNER_EMAILS.",
   OWNER_EMAILS: "Correos (coma) que siempre son owner. No se degradan desde /equipo.",
