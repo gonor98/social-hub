@@ -199,7 +199,7 @@ export async function fetchAllAnalytics(
     })
   );
 
-  // --- Google Ads (cliente 854-353-3447, global por entorno) ---
+  // --- Google Ads (cliente 123-456-7890, global por entorno) ---
   results.push(
     await runSource("google_ads", brandId, date, async () => {
       const m = await fetchGoogleAdsMetrics(undefined, days);

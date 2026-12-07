@@ -5,6 +5,9 @@
 // pública no la da), patrones de título, notas de miniatura, resumen de
 // transcripción (best-effort, null si no hay subtítulos) y guion adaptado.
 // Cuota: videos.list cuesta 1 unidad.
+// La tabla guarda un análisis por video (video_id único). Si el video ya tiene
+// el análisis de OTRA marca, no se reescribe: 409. Un análisis sin marca (un
+// candidato de la búsqueda) sí lo adopta la marca que lo analiza.
 
 import { requireBrandWrite } from "@/lib/auth";
 import { getSql, dbNotConfiguredResponse } from "@/lib/db";
@@ -49,7 +52,6 @@ export async function POST(request: Request) {
         ${analysis.script_adapted}, ${analysis.annotations}, ${analysis.brand_id}
       )
       ON CONFLICT (video_id) DO UPDATE SET
-        id = EXCLUDED.id,
         title = EXCLUDED.title,
         channel = EXCLUDED.channel,
         channel_id = EXCLUDED.channel_id,
@@ -65,12 +67,24 @@ export async function POST(request: Request) {
         transcript_summary = EXCLUDED.transcript_summary,
         script_adapted = EXCLUDED.script_adapted,
         brand_id = COALESCE(youtube_analyses.brand_id, EXCLUDED.brand_id)
+      WHERE youtube_analyses.brand_id IS NULL
+         OR youtube_analyses.brand_id = EXCLUDED.brand_id
       RETURNING id, video_id, title, channel, channel_id, views, likes,
         comments, duration_seconds, published_at, engagement_rate,
         retention_proxy, thumbnail_notes, title_patterns, transcript_summary,
         script_adapted, annotations, brand_id, created_at
     `) as unknown as YouTubeAnalysis[];
-    return Response.json(rows[0] ?? analysis);
+    if (!rows[0]) {
+      // El WHERE del upsert no dejó actualizar: el video es de otra marca.
+      return Response.json(
+        {
+          error:
+            "Este video ya tiene un análisis guardado de otra marca y no se puede reescribir. Si de verdad lo necesita tu marca, pídelo a un owner.",
+        },
+        { status: 409 }
+      );
+    }
+    return Response.json(rows[0]);
   } catch (e) {
     return Response.json(
       { error: e instanceof Error ? e.message : "Error analizando el video." },

@@ -1,14 +1,14 @@
 // lib/analytics/google-ads.ts — Google Ads API (REST).
 //
 // Qué hace de verdad: consulta gasto, impresiones, clics y conversiones de
-// la cuenta de cliente 854-353-3447 con GAQL (Google Ads Query Language)
+// la cuenta de cliente 123-456-7890 con GAQL (Google Ads Query Language)
 // contra googleads.googleapis.com. Usa fetch directo porque googleapis NO
 // incluye el cliente de Google Ads (es un SDK aparte y no está instalado);
 // la API REST oficial es el canal documentado por Google.
 //
 // REQUISITO DURO — token de desarrollador aprobado: Google Ads API exige un
 // developer token. Un token en estado "test" solo consulta cuentas de prueba;
-// para leer la cuenta real 854-353-3447 el token debe estar APROBADO (nivel
+// para leer la cuenta real 123-456-7890 el token debe estar APROBADO (nivel
 // básico o estándar) tras la revisión de Google. Sin token aprobado la API
 // responde 403 PERMISSION_DENIED y aquí se reporta como fuente faltante,
 // nunca como ceros.
@@ -20,7 +20,7 @@
 //   - GOOGLE_ADS_REFRESH_TOKEN: refresh token de la cuenta de Google que
 //     tiene acceso a la cuenta de anuncios (se obtiene con el flujo OAuth;
 //     solo Gonzalo puede generarlo).
-//   - GOOGLE_ADS_CUSTOMER_ID: 854-353-3447 (ya viene en .env.example).
+//   - GOOGLE_ADS_CUSTOMER_ID: tu ID de cliente, p. ej. 123-456-7890 (ver .env.example).
 //   - GOOGLE_ADS_API_VERSION (opcional): versión de la API, por defecto v20.
 //     Google retira versiones cada ~12 meses; si responde 404/400 por
 //     versión, actualiza esta variable a la versión vigente.
@@ -31,8 +31,6 @@
 // antes de comparar con otras fuentes.
 
 import { getEnv } from "../env";
-
-export const GOOGLE_ADS_CUSTOMER_ID = "854-353-3447";
 
 export interface GoogleAdsMetrics {
   customerId: string;
@@ -103,13 +101,17 @@ export function googleAdsConfigured(): boolean {
  * (403) o si la cuenta no es accesible. Nunca devuelve cifras inventadas.
  */
 export async function fetchGoogleAdsMetrics(
-  customerId: string = getEnv("GOOGLE_ADS_CUSTOMER_ID") ?? GOOGLE_ADS_CUSTOMER_ID,
+  customerId: string | undefined = getEnv("GOOGLE_ADS_CUSTOMER_ID"),
   days = 30
 ): Promise<GoogleAdsMetrics> {
+  // El id de cliente ya no viaja en el código: debe venir de GOOGLE_ADS_CUSTOMER_ID.
+  if (!customerId) {
+    throw new Error("Falta GOOGLE_ADS_CUSTOMER_ID (ID de cliente de Google Ads, formato 123-456-7890).");
+  }
   const developerToken = getEnv("GOOGLE_ADS_DEVELOPER_TOKEN");
   if (!developerToken) {
     throw new Error(
-      "Falta GOOGLE_ADS_DEVELOPER_TOKEN. Además, el token debe estar APROBADO por Google: un token en pruebas solo lee cuentas de prueba, no la cuenta real 854-353-3447."
+      "Falta GOOGLE_ADS_DEVELOPER_TOKEN. Además, el token debe estar APROBADO por Google: un token en pruebas solo lee cuentas de prueba, no la cuenta real 123-456-7890."
     );
   }
   const accessToken = await getAccessToken();

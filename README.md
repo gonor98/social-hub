@@ -68,7 +68,7 @@ seguridad: `REVISION-2026-12-03.md`.
 ## Acceso y roles
 
 - **Quién entra:** solo los correos de `OWNER_EMAILS` (siempre owner: Gonzalo
-  y Nat) y `ALLOWED_EMAILS` (entran como editor la primera vez). Nadie más.
+  y Nat) y `ALLOWED_EMAILS` (entran como lector, solo mira, la primera vez; un owner les asigna rol y marcas en `/equipo`). Nadie más.
 - **Cómo:** "Continuar con Google" (OIDC con PKCE, gratis), enlace por correo
   de un solo uso (15 min) o, de respaldo, `OWNER_PASSWORD`. "Continuar con
   Apple" existe pero exige Apple Developer Program (US$99/año): lo decide

@@ -116,7 +116,7 @@ describe("enlace mágico", () => {
     const token = tokenFrom(sent[0].link);
     const user = await consumeMagicLink(token, { sql });
     assert.equal(user?.email, "editora@dominio.com");
-    assert.equal(user?.role, "editor");
+    assert.equal(user?.role, "lector");
     assert.equal(await consumeMagicLink(token, { sql }), null);
   });
 

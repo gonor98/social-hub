@@ -1,18 +1,22 @@
-import { denyBrandAccess, requireBrandWrite } from "../../../lib/users";
+import { brandForbiddenResponse, callerBrandScope, callerCanSeeBrand, requireBrandWrite, requireCaller } from "../../../lib/users";
 import { getPrincipal } from "../../../lib/auth";
 import { readJsonObject } from "../../../lib/api-helpers";
 import { aiStatus } from "../../../lib/ai/providers";
 import { listRuns, runAutopilot } from "../../../lib/autopilot-run";
 import { dbNotConfiguredResponse, getSql } from "../../../lib/db";
 
-/** GET /api/autopilot?brand_id= — últimas corridas y qué proveedores de IA hay (sin llaves). */
+/**
+ * GET /api/autopilot?brand_id= — últimas corridas y qué proveedores de IA hay (sin llaves).
+ * Sin brand_id, una persona limitada a ciertas marcas solo ve las corridas de esas marcas.
+ */
 export async function GET(req: Request) {
   const sql = getSql();
   if (!sql) return dbNotConfiguredResponse();
   const brandId = new URL(req.url).searchParams.get("brand_id");
-  const denied = await denyBrandAccess(req, brandId);
-  if (denied) return denied;
-  return Response.json({ runs: await listRuns(sql, brandId), ai: aiStatus() });
+  const caller = await requireCaller(req);
+  if (caller instanceof Response) return caller;
+  if (brandId && !callerCanSeeBrand(caller, brandId)) return brandForbiddenResponse();
+  return Response.json({ runs: await listRuns(sql, brandId, 20, callerBrandScope(caller)), ai: aiStatus() });
 }
 
 /**

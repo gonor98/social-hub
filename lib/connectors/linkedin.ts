@@ -17,6 +17,7 @@
 // - Límite de texto de un post: 3.000 caracteres.
 
 import { getEnv, requireEnv } from "../env";
+import { safeFetchBytes } from "../safe-fetch";
 import type {
   AccountInfo,
   AuthorizeResult,
@@ -25,6 +26,9 @@ import type {
   PublishResult,
   TokenSet,
 } from "./index";
+
+/** Tope de la imagen que se descarga para subirla a LinkedIn (su límite oficial es 10 MB). */
+const LINKEDIN_MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 
 const AUTH_URL = "https://www.linkedin.com/oauth/v2/authorization";
 const TOKEN_URL = "https://www.linkedin.com/oauth/v2/accessToken";
@@ -217,16 +221,14 @@ async function uploadImageAsset(
     throw new Error("LinkedIn no devolvió la URL de subida del asset.");
   }
   // Paso 2: subir los bytes de la imagen.
-  const imgRes = await fetch(imageUrl);
-  if (!imgRes.ok) {
-    throw new Error(
-      `No se pudo descargar la imagen desde su URL pública (HTTP ${imgRes.status}).`
-    );
-  }
+  // La URL de la imagen la registró una persona o un agente: se descarga con
+  // safeFetchBytes (solo https público, redirecciones validadas, tope de
+  // tamaño y de tiempo). Nunca con fetch directo (SSRF).
+  const img = await safeFetchBytes(imageUrl, { maxBytes: LINKEDIN_MAX_IMAGE_BYTES });
   const putRes = await fetch(uploadUrl, {
     method: "PUT",
     headers: { Authorization: `Bearer ${accessToken}` },
-    body: await imgRes.arrayBuffer(),
+    body: new Uint8Array(img.bytes),
   });
   if (!putRes.ok) {
     throw new Error(`LinkedIn rechazó la subida de la imagen (HTTP ${putRes.status}).`);

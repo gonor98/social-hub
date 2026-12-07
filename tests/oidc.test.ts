@@ -285,16 +285,16 @@ describe("flujo completo /api/auth/google (pglite, fetch falso)", () => {
     );
   }
 
-  test("correo de la lista: entra como editor y vuelve a /cola con sesión", async () => {
+  test("correo de la lista: entra como lector y vuelve a /cola con sesión", async () => {
     const res = await login("editora@dominio.com");
     assert.equal(res.status, 303);
     assert.equal(new URL(res.headers.get("location")!).pathname, "/cola");
     const session = res.cookies.get(SESSION_COOKIE)!;
     assert.equal(session.httpOnly, true);
     const claims = await readSessionToken(session.value);
-    assert.equal(claims?.role, "editor");
+    assert.equal(claims?.role, "lector");
     const [row] = await getSql()!`SELECT role, name FROM users WHERE email = ${"editora@dominio.com"}`;
-    assert.equal(row.role, "editor");
+    assert.equal(row.role, "lector");
     assert.equal(row.name, "Persona");
   });
 

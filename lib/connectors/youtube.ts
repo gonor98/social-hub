@@ -28,6 +28,7 @@
 import { google } from "googleapis";
 import { Readable } from "stream";
 import { getEnv, requireEnv } from "../env";
+import { safeFetchBytes } from "../safe-fetch";
 import type {
   AccountInfo,
   AuthorizeResult,
@@ -36,6 +37,10 @@ import type {
   PublishResult,
   TokenSet,
 } from "./index";
+
+/** Tope del video que se descarga en memoria para subirlo (límite práctico de serverless). */
+const YOUTUBE_MAX_VIDEO_BYTES = 256 * 1024 * 1024;
+const YOUTUBE_DOWNLOAD_TIMEOUT_MS = 120_000;
 
 export const YOUTUBE_SCOPES = [
   "https://www.googleapis.com/auth/youtube.upload",
@@ -161,13 +166,13 @@ async function publishYoutube(input: PublishInput): Promise<PublishResult> {
 
   // Descarga el video desde su URL pública. Límite de v1: el archivo
   // completo pasa por memoria; videos grandes pueden fallar en serverless.
-  const mediaRes = await fetch(video.url);
-  if (!mediaRes.ok) {
-    throw new Error(
-      `No se pudo descargar el video desde su URL pública (HTTP ${mediaRes.status}). YouTube v1 exige una URL pública accesible.`
-    );
-  }
-  const buf = Buffer.from(await mediaRes.arrayBuffer());
+  // La URL del video la registró una persona o un agente: se descarga con
+  // safeFetchBytes (solo https público, redirecciones validadas, tope de
+  // tamaño y de tiempo). Nunca con fetch directo (SSRF).
+  const { bytes: buf } = await safeFetchBytes(video.url, {
+    maxBytes: YOUTUBE_MAX_VIDEO_BYTES,
+    timeoutMs: YOUTUBE_DOWNLOAD_TIMEOUT_MS,
+  });
   if (buf.length === 0) {
     throw new Error("El video descargado está vacío.");
   }

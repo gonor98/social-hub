@@ -87,7 +87,7 @@ contraseñas por otra persona.
 |---|---|
 | `SESSION_SECRET` | `openssl rand -hex 32` (firma la cookie de sesión; cambiarla cierra todas las sesiones) |
 | `OWNER_EMAILS` | Correos de Gonzalo y Nat, separados por coma. Siempre entran como **owner** |
-| `ALLOWED_EMAILS` | El resto del equipo, separados por coma. Entran como **editor** la primera vez |
+| `ALLOWED_EMAILS` | El resto del equipo, separados por coma. Entran como **lector** (solo miran) la primera vez; un owner les asigna rol y marcas en `/equipo` |
 | `OWNER_PASSWORD` | Opcional: contraseña de respaldo (12+ caracteres) por si Google o el correo fallan |
 
 Roles (se cambian en **/equipo**, solo owners):

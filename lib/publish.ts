@@ -150,13 +150,20 @@ export async function publishPost(postId: string): Promise<PublishOutcome> {
     return { postId, outcome: "failed", error: "El post no tiene cuentas asignadas." };
   }
 
-  // Medios del post, en el orden de media_ids.
+  // Medios del post, en el orden de media_ids. Solo valen los de la MISMA marca
+  // del post: si alguno es de otra marca (o ya no existe) el post no sale.
   let media: PublishMedia[] = [];
   if (mediaIds.length > 0) {
     // jsonb en vez de ANY($1): lib/db.ts manda los arreglos como texto JSON.
     const mediaRows = (await sql`SELECT * FROM media_items
-      WHERE id IN (SELECT jsonb_array_elements_text(${JSON.stringify(mediaIds)}::jsonb))`) as MediaRow[];
+      WHERE brand_id = ${post.brand_id}
+        AND id IN (SELECT jsonb_array_elements_text(${JSON.stringify(mediaIds)}::jsonb))`) as MediaRow[];
     const byId = new Map(mediaRows.map((m) => [m.id, m]));
+    if (new Set(mediaIds).size !== byId.size) {
+      const msg = "Algunos medios del post no son de la marca del post o ya no existen. Corrige los medios y vuelve a aprobar.";
+      await markFailed(sql, postId, msg);
+      return { postId, outcome: "failed", error: msg };
+    }
     media = mediaIds
       .map((id) => byId.get(id))
       .filter((m): m is MediaRow => Boolean(m))

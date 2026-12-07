@@ -21,7 +21,7 @@ export const ENV_DOCS: Record<string, string> = {
   OWNER_PASSWORD:
     "Contraseña de respaldo para /login (12+ caracteres). Entra como el primer correo de OWNER_EMAILS.",
   OWNER_EMAILS: "Correos (coma) que siempre son owner. No se degradan desde /equipo.",
-  ALLOWED_EMAILS: "Correos (coma) del equipo que pueden entrar. Entran como editor la primera vez.",
+  ALLOWED_EMAILS: "Correos (coma) del equipo que pueden entrar. Entran como lector (solo miran) la primera vez, hasta que un owner les asigne rol y marcas en /equipo.",
   GOOGLE_CLIENT_ID: "ID de cliente OAuth (Web) de Google Cloud para \"Continuar con Google\".",
   GOOGLE_CLIENT_SECRET: "Secreto del cliente OAuth de Google para el login.",
   APPLE_CLIENT_ID: "Services ID de Apple para \"Continuar con Apple\" (requiere Apple Developer Program, US$99/año).",
@@ -50,8 +50,8 @@ export const ENV_DOCS: Record<string, string> = {
   GOOGLE_ADS_DEVELOPER_TOKEN: "Token de desarrollador de Google Ads API.",
   GOOGLE_ADS_CLIENT_ID: "OAuth de Google Cloud para Google Ads.",
   GOOGLE_ADS_CLIENT_SECRET: "Secreto OAuth de Google Cloud para Google Ads.",
-  GOOGLE_ADS_REFRESH_TOKEN: "Refresh token con acceso a la cuenta 854-353-3447.",
-  GOOGLE_ADS_CUSTOMER_ID: "ID de cliente de Google Ads (854-353-3447).",
+  GOOGLE_ADS_REFRESH_TOKEN: "Refresh token con acceso a la cuenta 123-456-7890.",
+  GOOGLE_ADS_CUSTOMER_ID: "ID de cliente de Google Ads (123-456-7890).",
   GA4_PROPERTY_ID: "ID de la propiedad de Google Analytics 4.",
   GA4_SERVICE_ACCOUNT_JSON:
     "JSON de la cuenta de servicio con acceso a GA4 (o usa OAuth).",

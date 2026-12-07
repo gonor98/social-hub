@@ -7,7 +7,7 @@ import {
   requireRole,
 } from "../../../../lib/auth";
 import { actorFromCaller, deniedResponse, planPostPatch } from "../../../../lib/approval";
-import { guardPatchedPost, postMetaFromRow, savePostExtras } from "../../../../lib/post-extras";
+import { denyForeignMedia, guardPatchedPost, postMetaFromRow, savePostExtras } from "../../../../lib/post-extras";
 import type { Post, PostKind, PostStatus } from "../../../../lib/types";
 
 function parseJsonArray(value: unknown): string[] {
@@ -131,6 +131,11 @@ export async function PATCH(
   );
   if (!decision.ok) return deniedResponse(decision);
   const next = decision.plan;
+  // Si se cambia la lista de medios, deben ser de la misma marca del post.
+  if (Array.isArray(body.media_ids)) {
+    const foreign = await denyForeignMedia(sql, String(existing.brand_id), next.media_ids);
+    if (foreign) return foreign;
+  }
   // Un borrador con un problema grave de los candados no se aprueba ni se programa.
   const guard = await guardPatchedPost(sql, existing, next);
   if (guard.denied) return guard.denied;

@@ -280,9 +280,22 @@ export function rowToRun(r: Record<string, unknown>): AutopilotRun {
   };
 }
 
-export async function listRuns(sql: Sql, brandId: string | null, limit = 20): Promise<AutopilotRun[]> {
+/**
+ * Últimas corridas. `scope` = marcas a las que se limita quien pregunta
+ * (null = todas); sin brandId, una persona limitada solo ve corridas de sus marcas.
+ */
+export async function listRuns(
+  sql: Sql,
+  brandId: string | null,
+  limit = 20,
+  scope: readonly string[] | null = null
+): Promise<AutopilotRun[]> {
   const rows = brandId
     ? await sql`SELECT * FROM autopilot_runs WHERE brand_id = ${brandId} ORDER BY created_at DESC LIMIT ${limit}`
-    : await sql`SELECT * FROM autopilot_runs ORDER BY created_at DESC LIMIT ${limit}`;
+    : scope
+      ? await sql`SELECT * FROM autopilot_runs
+          WHERE brand_id IN (SELECT jsonb_array_elements_text(${JSON.stringify(scope)}::jsonb))
+          ORDER BY created_at DESC LIMIT ${limit}`
+      : await sql`SELECT * FROM autopilot_runs ORDER BY created_at DESC LIMIT ${limit}`;
   return rows.map(rowToRun);
 }

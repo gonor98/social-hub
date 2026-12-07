@@ -83,6 +83,9 @@ export async function POST(request: Request) {
         LIMIT 1
       `) as unknown as YouTubeAnalysis[];
       analysis = rows[0];
+      // Un análisis ligado a una marca solo lo lee quien ve esa marca (sin marca = candidato compartido).
+      // Se responde igual que si no existiera: no revela que es de otra marca.
+      if (analysis?.brand_id && !callerCanSeeBrand(caller, String(analysis.brand_id))) analysis = undefined;
     }
     if (!analysis) {
       return Response.json(

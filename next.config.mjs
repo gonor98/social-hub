@@ -1,3 +1,13 @@
+// Cabeceras de seguridad para TODAS las rutas: nadie puede meter la app en un
+// marco (clickjacking), el navegador no adivina tipos de archivo y no se manda
+// el origen en el Referer. No es una CSP completa de scripts (a propósito).
+export const SECURITY_HEADERS = [
+  { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "no-referrer" },
+];
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   // La app no necesita base de datos en tiempo de build: las rutas API
@@ -12,6 +22,7 @@ const nextConfig = {
   },
   async headers() {
     return [
+      { source: "/(.*)", headers: SECURITY_HEADERS },
       {
         // El service worker siempre se revisa en la red (actualizaciones al momento).
         source: "/sw.js",

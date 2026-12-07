@@ -1,5 +1,4 @@
-import { denyBrandAccess } from "../../../../../lib/users";
-import { requireOwner } from "../../../../../lib/auth";
+import { denyBrandAccess, requireApproverForBrand } from "../../../../../lib/users";
 import { badRequest, readJsonObject } from "../../../../../lib/api-helpers";
 import { normalizeProfile } from "../../../../../lib/brand-profile";
 import { dbNotConfiguredResponse, getSql } from "../../../../../lib/db";
@@ -17,12 +16,12 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
 }
 
 /**
- * PUT /api/brands/[id]/profile — guarda el perfil (solo la sesión del dueño).
- * Un agente no lo cambia: propone cambios en /profile/proposals.
+ * PUT /api/brands/[id]/profile — guarda el perfil (owner o aprobador con
+ * acceso a ESA marca). Un agente no lo cambia: propone cambios en /profile/proposals.
  */
 export async function PUT(req: Request, { params }: { params: { id: string } }) {
-  const denied = await requireOwner(req);
-  if (denied) return denied;
+  const who = await requireApproverForBrand(req, params.id);
+  if (who instanceof Response) return who;
   const sql = getSql();
   if (!sql) return dbNotConfiguredResponse();
   const body = await readJsonObject(req);

@@ -159,7 +159,7 @@ CREATE TABLE IF NOT EXISTS users (
   email TEXT NOT NULL UNIQUE CHECK (email = lower(email)),
   name TEXT NOT NULL DEFAULT '',
   avatar_url TEXT,
-  role TEXT NOT NULL DEFAULT 'editor' CHECK (role IN ('owner', 'aprobador', 'editor', 'lector')),
+  role TEXT NOT NULL DEFAULT 'lector' CHECK (role IN ('owner', 'aprobador', 'editor', 'lector')),
   brand_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
   disabled_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -167,7 +167,10 @@ CREATE TABLE IF NOT EXISTS users (
 );
 ALTER TABLE users ADD COLUMN IF NOT EXISTS name TEXT NOT NULL DEFAULT '';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url TEXT;
-ALTER TABLE users ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'editor';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'lector';
+-- Quien entra por primera vez y no es owner nace lector (solo mira) hasta que un
+-- owner le asigne rol y marcas en /equipo.
+ALTER TABLE users ALTER COLUMN role SET DEFAULT 'lector';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS brand_ids JSONB NOT NULL DEFAULT '[]'::jsonb;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS disabled_at TIMESTAMPTZ;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT now();
@@ -184,6 +187,10 @@ CREATE TABLE IF NOT EXISTS login_tokens (
 );
 ALTER TABLE login_tokens ADD COLUMN IF NOT EXISTS used_at TIMESTAMPTZ;
 ALTER TABLE login_tokens ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT now();
+-- Quién creó el enlace (users.id del owner, o 'owner' si fue el dueño de
+-- respaldo). NULL = lo pidió la propia persona por correo. Sin llave foránea:
+-- el rastro debe sobrevivir aunque se borre al usuario.
+ALTER TABLE login_tokens ADD COLUMN IF NOT EXISTS created_by TEXT;
 CREATE INDEX IF NOT EXISTS login_tokens_email_idx ON login_tokens (email);
 CREATE INDEX IF NOT EXISTS login_tokens_expires_idx ON login_tokens (expires_at);
 

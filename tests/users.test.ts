@@ -77,14 +77,14 @@ before(async () => {
   lectora = (await upsertUserOnLogin(sql, { email: "lectora@dominio.com", name: "Lec" }))!;
   for (const [u, change] of [
     [aprobadora, { role: "aprobador", brand_ids: ["brand-ndg"] }],
-    [editora, { brand_ids: ["brand-ndg"] }],
+    [editora, { role: "editor", brand_ids: ["brand-ndg"] }],
     [lectora, { role: "lector" }],
   ] as const) {
     const r = await updateTeamMember(sql, owner, u.id, change);
     assert.ok(r.ok, JSON.stringify(r));
   }
   aprobadora = { ...aprobadora, role: "aprobador", brandIds: ["brand-ndg"] };
-  editora = { ...editora, brandIds: ["brand-ndg"] };
+  editora = { ...editora, role: "editor", brandIds: ["brand-ndg"] };
   lectora = { ...lectora, role: "lector" };
   await sql`INSERT INTO social_accounts (id, brand_id, platform, display_name, handle, external_id, status)
     VALUES ('acc-ndg', 'brand-ndg', 'instagram', 'ndg', '@ndg', 'x1', 'connected'),
@@ -101,10 +101,10 @@ after(() => {
 beforeEach(setEnv);
 
 describe("lista blanca y roles", () => {
-  test("OWNER_EMAILS entra como owner; ALLOWED_EMAILS como editor; nadie más entra", async () => {
+  test("OWNER_EMAILS entra como owner; ALLOWED_EMAILS entra como lector (solo mira); nadie más entra", async () => {
     assert.equal(owner.role, "owner");
     const nueva = await upsertUserOnLogin(sql, { email: "Nueva@Dominio.com" });
-    assert.equal(nueva?.role, "editor");
+    assert.equal(nueva?.role, "lector");
     assert.equal(nueva?.email, "nueva@dominio.com");
     assert.equal(await upsertUserOnLogin(sql, { email: "intrusa@dominio.com" }), null);
   });

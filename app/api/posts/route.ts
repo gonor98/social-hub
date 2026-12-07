@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { brandForbiddenResponse, callerBrandScope, callerCanSeeBrand, requireCaller } from "../../../lib/auth";
 import { actorFromCaller, deniedResponse, planPostCreate } from "../../../lib/approval";
 import { dbNotConfiguredResponse, getSql } from "../../../lib/db";
-import { guardNewPost, postMetaFromRow, savePostExtras } from "../../../lib/post-extras";
+import { denyForeignMedia, guardNewPost, postMetaFromRow, savePostExtras } from "../../../lib/post-extras";
 import type { Post, PostKind, PostStatus } from "../../../lib/types";
 
 function parseJsonArray(value: unknown): string[] {
@@ -127,6 +127,9 @@ export async function POST(req: Request) {
   const text = typeof body.text === "string" ? body.text : "";
   const accountIds = parseJsonArray(body.account_ids);
   const mediaIds = parseJsonArray(body.media_ids);
+  // Los medios deben ser de la misma marca del post.
+  const foreign = await denyForeignMedia(sql, brandId, mediaIds);
+  if (foreign) return foreign;
   const id = `post-${randomUUID()}`;
   try {
     const rows = (await sql`

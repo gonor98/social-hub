@@ -153,3 +153,31 @@ export async function guardPatchedPost(
   });
   return { result, denied: guardrailDenied(result, next.approved === true || next.status === "scheduled") };
 }
+
+/** ids de `mediaIds` que NO son medios de esa marca (no existen o son de otra). */
+export async function mediaOutsideBrand(sql: Sql, brandId: string, mediaIds: readonly string[]): Promise<string[]> {
+  const wanted = Array.from(new Set(mediaIds));
+  if (wanted.length === 0) return [];
+  const rows = await sql`
+    SELECT id FROM media_items
+    WHERE brand_id = ${brandId}
+      AND id IN (SELECT jsonb_array_elements_text(${JSON.stringify(wanted)}::jsonb))`;
+  const own = new Set(rows.map((r) => String(r.id)));
+  return wanted.filter((id) => !own.has(id));
+}
+
+/**
+ * 400 si algún medio del post no es de la marca del post (la biblioteca de una
+ * marca no se usa en los posts de otra). null = todo bien.
+ */
+export async function denyForeignMedia(sql: Sql, brandId: string, mediaIds: readonly string[]): Promise<Response | null> {
+  const bad = await mediaOutsideBrand(sql, brandId, mediaIds);
+  if (bad.length === 0) return null;
+  return Response.json(
+    {
+      error: "Algunos medios no son de la marca del post (o ya no existen). Usa solo medios de la biblioteca de esa marca.",
+      media_ids: bad,
+    },
+    { status: 400 }
+  );
+}

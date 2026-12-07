@@ -22,12 +22,21 @@ interface Member {
   outsideList: boolean;
   createdAt: string | null;
   lastLoginAt: string | null;
+  lastLoginLink: LoginLink | null;
+}
+
+/** Último enlace de entrada que un owner creó para esa persona. */
+interface LoginLink {
+  at: string;
+  byId: string;
+  byName: string;
 }
 
 interface TeamData {
   me: { id: string; pseudo: boolean };
   members: Member[];
   pending: string[];
+  pending_links: Record<string, LoginLink>;
   brands: { id: string; name: string }[];
   roles: { id: Role; label: string; description: string }[];
 }
@@ -40,6 +49,11 @@ interface Draft {
 function fmt(iso: string | null): string {
   if (!iso) return "nunca";
   return new Date(iso).toLocaleString("es-MX", { dateStyle: "medium", timeStyle: "short" });
+}
+
+/** Línea discreta: cuándo y quién le creó el último enlace de entrada. */
+function linkTrail(link: LoginLink): string {
+  return `Último enlace de entrada: ${fmt(link.at)}, creado por ${link.byName}.`;
 }
 
 export default function EquipoPage() {
@@ -148,7 +162,8 @@ export default function EquipoPage() {
         <p className="mt-1 text-sm text-stone-600">
           Quién entra a Social Hub y qué puede hacer. Solo owner y aprobador aprueban, programan,
           publican, responden el inbox y conectan cuentas; el editor crea y edita borradores; el
-          lector solo mira.
+          lector solo mira. Quien entra por primera vez es lector hasta que un owner le asigne rol
+          y marcas.
         </p>
 
         {error && (
@@ -212,6 +227,10 @@ export default function EquipoPage() {
                       </div>
                     </div>
                     <p className="mt-2 text-xs text-stone-500">Último acceso: {fmt(m.lastLoginAt)}</p>
+                    {m.lastLoginLink && <p className="text-xs text-stone-500">{linkTrail(m.lastLoginLink)}</p>}
+                    {m.lastLoginLink && (
+                      <p className="text-xs text-stone-500">{linkTrail(m.lastLoginLink)}</p>
+                    )}
 
                     <div className="mt-3 grid gap-3 sm:grid-cols-[12rem,1fr]">
                       <label className="block text-sm font-medium text-stone-700">
@@ -322,7 +341,8 @@ export default function EquipoPage() {
               <section className="mt-8">
                 <h2 className="text-sm font-semibold text-stone-800">En la lista, todavía sin entrar</h2>
                 <p className="mt-1 text-xs text-stone-500">
-                  Entran como editor la primera vez (los de OWNER_EMAILS, como owner).
+                  Entran como lector (solo miran) la primera vez; un owner les asigna rol y marcas aquí
+                  (los de OWNER_EMAILS entran como owner).
                 </p>
                 <ul className="mt-2 flex flex-wrap gap-2 text-sm">
                   {data.pending.map((email) => (
@@ -331,6 +351,9 @@ export default function EquipoPage() {
                       className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-stone-300 px-3 py-1.5 text-stone-700"
                     >
                       <span className="break-all">{email}</span>
+                      {data.pending_links?.[email] && (
+                        <span className="w-full text-xs text-stone-500">{linkTrail(data.pending_links[email])}</span>
+                      )}
                       <button
                         type="button"
                         onClick={() => void createLink(email)}

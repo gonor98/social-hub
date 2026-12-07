@@ -32,7 +32,7 @@ sección de cada plataforma.
 | YouTube (Google Cloud) | Sí, con la cuenta propia | Publicar con `youtube.upload` (scope sensible, verificación OAuth de Google) | Días a semanas si pide verificación |
 | X | Sí, de inmediato | Nada en tier gratuito, pero los límites son muy bajos | No aplica (acceso inmediato) |
 | LinkedIn | Sí, con la cuenta propia | Publicar como organización / `w_member_social` | Días a semanas |
-| Google Ads / GA4 | Sí, con la cuenta propia | Acceso a la cuenta de anuncios (cliente 854-353-3447) | No aplica si ya tienes acceso |
+| Google Ads / GA4 | Sí, con la cuenta propia | Acceso a la cuenta de anuncios (cliente 123-456-7890) | No aplica si ya tienes acceso |
 
 ## 1. Meta: Instagram + Facebook
 
@@ -134,7 +134,7 @@ TIKTOK_CLIENT_SECRET=<Client secret>
 1. Crea un proyecto (nombre sugerido: `social-hub`).
 2. En **APIs y servicios → Biblioteca**, habilita:
    - **YouTube Data API v3** (laboratorio de YouTube y publicación).
-   - **Google Ads API** (analítica de anuncios; cliente 854-353-3447).
+   - **Google Ads API** (analítica de anuncios; cliente 123-456-7890).
    - **Google Analytics Data API** (métricas de GA4).
 3. En **APIs y servicios → Credenciales → Crear credenciales → ID de
    cliente de OAuth**, tipo *Aplicación web*. Añade las URIs de
@@ -163,7 +163,7 @@ GOOGLE_ADS_DEVELOPER_TOKEN=<token de desarrollador de Google Ads>
 GOOGLE_ADS_CLIENT_ID=<ID de cliente OAuth para Ads>
 GOOGLE_ADS_CLIENT_SECRET=<secreto OAuth para Ads>
 GOOGLE_ADS_REFRESH_TOKEN=<refresh token con acceso a la cuenta>
-GOOGLE_ADS_CUSTOMER_ID=854-353-3447
+GOOGLE_ADS_CUSTOMER_ID=123-456-7890
 GA4_PROPERTY_ID=<ID de la propiedad de GA4>
 GA4_SERVICE_ACCOUNT_JSON=<JSON de la cuenta de servicio con acceso a GA4>
 ```

@@ -1,4 +1,4 @@
-import { requireOwner } from "../../../../../../../lib/auth";
+import { requireApproverForBrand } from "../../../../../../../lib/users";
 import { badRequest, jsonObject, readJsonObject } from "../../../../../../../lib/api-helpers";
 import { normalizeProfile } from "../../../../../../../lib/brand-profile";
 import { dbNotConfiguredResponse, getSql } from "../../../../../../../lib/db";
@@ -6,11 +6,12 @@ import { loadProfile, saveProfile } from "../../../../../../../lib/hub-data";
 
 /**
  * PATCH /api/brands/[id]/profile/proposals/[pid] — { action: "apply" | "discard" }.
- * Solo el dueño: aplicar cambia el perfil; descartar solo cierra la propuesta.
+ * Solo owner o aprobador con acceso a ESA marca: aplicar cambia el perfil;
+ * descartar solo cierra la propuesta. La propuesta debe ser de la marca de la URL.
  */
 export async function PATCH(req: Request, { params }: { params: { id: string; pid: string } }) {
-  const denied = await requireOwner(req);
-  if (denied) return denied;
+  const who = await requireApproverForBrand(req, params.id);
+  if (who instanceof Response) return who;
   const sql = getSql();
   if (!sql) return dbNotConfiguredResponse();
   const body = await readJsonObject(req);
@@ -30,6 +31,6 @@ export async function PATCH(req: Request, { params }: { params: { id: string; pi
     profile = await saveProfile(sql, normalizeProfile(jsonObject(proposal.proposed), current));
   }
   const status = body.action === "apply" ? "applied" : "discarded";
-  await sql`UPDATE brand_profile_proposals SET status = ${status}, decided_at = now() WHERE id = ${params.pid}`;
+  await sql`UPDATE brand_profile_proposals SET status = ${status}, decided_at = now() WHERE id = ${params.pid} AND brand_id = ${params.id}`;
   return Response.json({ ok: true, status, profile });
 }

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { callerCanSeeBrand, denyBrandAccess, requireBrandWrite } from "../../../lib/auth";
 import { dbNotConfiguredResponse, getSql } from "../../../lib/db";
+import { assertSafeUrlSyntax, SafeFetchError } from "../../../lib/safe-fetch";
 import type { MediaItem } from "../../../lib/types";
 
 function rowToMedia(row: Record<string, unknown>): MediaItem {
@@ -36,7 +37,7 @@ export async function GET(req: Request) {
 
 /**
  * POST /api/media — registrar un medio por URL (v1: sin subida binaria
- * directa; el archivo debe estar ya alojado en una URL pública).
+ * directa; el archivo debe estar ya alojado en una URL pública https).
  * Body: { brand_id, url, type: "image" | "video" }
  */
 export async function POST(req: Request) {
@@ -56,15 +57,14 @@ export async function POST(req: Request) {
   }
   const caller = await requireBrandWrite(req, brandId);
   if (caller instanceof Response) return caller;
-  let parsed: URL;
+  // Solo https y hacia un host público (sin credenciales, "localhost" ni IPs
+  // privadas): la URL se descarga al publicar (lib/safe-fetch.ts repite la
+  // revisión con DNS y valida cada redirección).
   try {
-    parsed = new URL(url);
-  } catch {
-    return Response.json({ error: "La URL del medio no es válida." }, { status: 400 });
-  }
-  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    assertSafeUrlSyntax(url);
+  } catch (e) {
     return Response.json(
-      { error: "La URL debe empezar por http:// o https://." },
+      { error: e instanceof SafeFetchError ? e.message : "La URL del medio no es válida." },
       { status: 400 }
     );
   }

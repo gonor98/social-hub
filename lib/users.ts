@@ -139,6 +139,15 @@ export interface TeamMember extends SessionUser {
   outsideList: boolean;
   createdAt: string | null;
   lastLoginAt: string | null;
+  /** Último enlace de entrada que un owner le creó (null si nunca). */
+  lastLoginLink: LoginLinkTrail | null;
+}
+
+/** Rastro de un enlace de entrada creado por un owner: cuándo y quién (sin token ni correos). */
+export interface LoginLinkTrail {
+  at: string;
+  byId: string;
+  byName: string;
 }
 
 function rowToMember(row: Row): TeamMember {
@@ -150,7 +159,29 @@ function rowToMember(row: Row): TeamMember {
     outsideList: !isEmailAllowed(user.email),
     createdAt: toIso(row.created_at),
     lastLoginAt: toIso(row.last_login_at),
+    lastLoginLink: null,
   };
+}
+
+/** Último enlace de entrada creado por un owner, por correo del destinatario. */
+export async function lastLoginLinks(sql: Sql): Promise<Map<string, LoginLinkTrail>> {
+  const rows = await sql`
+    SELECT DISTINCT ON (t.email) t.email, t.created_at, t.created_by, u.name AS by_name
+    FROM login_tokens t LEFT JOIN users u ON u.id = t.created_by
+    WHERE t.created_by IS NOT NULL
+    ORDER BY t.email, t.created_at DESC`;
+  const out = new Map<string, LoginLinkTrail>();
+  for (const r of rows) {
+    const byId = String(r.created_by);
+    const at = toIso(r.created_at);
+    if (!at) continue;
+    out.set(String(r.email), {
+      at,
+      byId,
+      byName: byId === PSEUDO_OWNER_ID ? PSEUDO_OWNER.name : String(r.by_name ?? "") || "un owner",
+    });
+  }
+  return out;
 }
 
 /** Usuario vigente por id (null si no existe o está desactivado o fuera de la lista). */
@@ -214,7 +245,10 @@ export async function upsertUserOnLogin(
   }
 
   const id = `user-${crypto.randomUUID()}`;
-  const role: Role = owner ? "owner" : "editor";
+  // Quien entra por primera vez y no es owner solo mira (lector, con la lista
+  // de marcas vacía = ve todas, sin poder tocar nada) hasta que un owner le
+  // asigne rol y marcas en /equipo.
+  const role: Role = owner ? "owner" : "lector";
   const inserted = await sql`
     INSERT INTO users (id, email, name, avatar_url, role, brand_ids, last_login_at)
     VALUES (${id}, ${email}, ${name}, ${avatar}, ${role}, ${"[]"}::jsonb, now())
@@ -260,7 +294,11 @@ export async function listTeam(sql: Sql): Promise<TeamMember[]> {
   const rows = await sql`
     SELECT id, email, name, avatar_url, role, brand_ids, disabled_at, created_at, last_login_at
     FROM users ORDER BY created_at ASC`;
-  return rows.map(rowToMember);
+  const links = await lastLoginLinks(sql);
+  return rows.map((r) => {
+    const m = rowToMember(r);
+    return { ...m, lastLoginLink: links.get(m.email) ?? null };
+  });
 }
 
 export type TeamChange = { role?: unknown; brand_ids?: unknown; active?: unknown };
@@ -471,6 +509,22 @@ export async function requireRole(
 export async function requireOwner(request: Request): Promise<Response | null> {
   const r = await requireRole(request, APPROVER_ROLES);
   return r instanceof Response ? r : null;
+}
+
+/**
+ * Para rutas que cambian algo de UNA marca y piden rol de aprobador: exige una
+ * persona owner o aprobador Y con acceso a esa marca. Devuelve el usuario o la
+ * respuesta 401/403 lista. Usar esto (y no requireOwner a solas) en cualquier
+ * ruta que reciba el id de la marca.
+ */
+export async function requireApproverForBrand(
+  request: Request,
+  brandId: string | null | undefined
+): Promise<SessionUser | Response> {
+  const user = await requireRole(request, APPROVER_ROLES);
+  if (user instanceof Response) return user;
+  if (!brandAllowed(user, brandId)) return brandForbiddenResponse();
+  return user;
 }
 
 /**

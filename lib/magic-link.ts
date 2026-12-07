@@ -8,7 +8,11 @@
 //   llega a los logs del servidor ni al Referer). Ahí la persona toca
 //   "Entrar" y se hace POST /api/auth/email/verify { token }: así los
 //   antivirus de correo que abren enlaces no gastan el token.
-// - Límite simple de intentos por IP y por correo (lib/rate-limit.ts).
+// - Límite simple de intentos por IP y por correo (lib/rate-limit.ts, en
+//   memoria de cada instancia) y, además, un tope en la base de datos: máximo
+//   MAGIC_LINK_MAX_PER_HOUR enlaces pedidos por correo cada hora (cuenta filas
+//   de login_tokens, así vale aunque haya muchas instancias). Al rebasarlo no
+//   se manda correo y la respuesta es la de siempre.
 
 import { createHash, randomBytes } from "node:crypto";
 import type { Sql } from "./db";
@@ -18,6 +22,12 @@ import type { SessionUser } from "./roles";
 import { isEmailAllowed, normalizeEmail, upsertUserOnLogin } from "./users";
 
 export const MAGIC_LINK_TTL_MS = 15 * 60_000;
+
+/** Tope en la base: enlaces que se pueden pedir por correo en una hora (no cuenta los que crea un owner). */
+export const MAGIC_LINK_MAX_PER_HOUR = 5;
+const HOUR_MS = 3600_000;
+/** Los enlaces que creó un owner dejan rastro (quién y cuándo); se conservan este tiempo. */
+const OWNER_LINK_TRAIL_DAYS = 90;
 
 export const MAGIC_LINK_SENT_MESSAGE =
   "Si tu correo tiene acceso, te mandamos un enlace para entrar. Revisa tu bandeja (y spam). Vence en 15 minutos.";
@@ -75,11 +85,19 @@ export async function requestMagicLink(
     try {
       const disabled = await deps.sql`SELECT 1 FROM users WHERE email = ${email} AND disabled_at IS NOT NULL`;
       if (disabled.length === 0) {
-        const token = newLoginToken();
-        await deps.sql`
-          INSERT INTO login_tokens (token_hash, email, expires_at)
-          VALUES (${hashLoginToken(token)}, ${email}, ${new Date(now.getTime() + MAGIC_LINK_TTL_MS).toISOString()})`;
-        await deps.send(email, magicLinkUrl(deps.baseUrl, token));
+        // Tope en la base: si ya se pidieron MAGIC_LINK_MAX_PER_HOUR enlaces
+        // para este correo en la última hora, no se manda otro (misma respuesta).
+        const recent = await deps.sql`
+          SELECT COUNT(*)::int AS n FROM login_tokens
+          WHERE email = ${email} AND created_by IS NULL
+            AND created_at > ${new Date(now.getTime() - HOUR_MS).toISOString()}`;
+        if (Number(recent[0]?.n ?? 0) < MAGIC_LINK_MAX_PER_HOUR) {
+          const token = newLoginToken();
+          await deps.sql`
+            INSERT INTO login_tokens (token_hash, email, expires_at, created_at)
+            VALUES (${hashLoginToken(token)}, ${email}, ${new Date(now.getTime() + MAGIC_LINK_TTL_MS).toISOString()}, ${now.toISOString()})`;
+          await deps.send(email, magicLinkUrl(deps.baseUrl, token));
+        }
       }
     } catch (e) {
       // Sin detalles: el error de SMTP o de la base puede traer datos de la conexión.
@@ -87,9 +105,12 @@ export async function requestMagicLink(
       console.error(`[social-hub] No se pudo preparar o enviar el enlace de acceso (${code}).`);
     }
   }
-  // Limpieza barata de enlaces viejos.
+  // Limpieza barata de enlaces viejos. Los que creó un owner (created_by) se
+  // quedan más tiempo: son el rastro de quién dio acceso y cuándo.
   try {
-    await deps.sql`DELETE FROM login_tokens WHERE expires_at < ${new Date(now.getTime() - 24 * 3600_000).toISOString()}`;
+    await deps.sql`DELETE FROM login_tokens
+      WHERE (created_by IS NULL AND expires_at < ${new Date(now.getTime() - 24 * HOUR_MS).toISOString()})
+         OR (created_by IS NOT NULL AND expires_at < ${new Date(now.getTime() - OWNER_LINK_TRAIL_DAYS * 24 * HOUR_MS).toISOString()})`;
   } catch {
     // no importa
   }
@@ -99,27 +120,48 @@ export async function requestMagicLink(
   return { status: 200, body: { ok: true, message: MAGIC_LINK_SENT_MESSAGE } };
 }
 
+export type CreateLoginLinkResult =
+  | {
+      ok: true;
+      url: string;
+      email: string;
+      expiresAt: string;
+      /** users.id de la persona a la que va dirigido; null si todavía no ha entrado nunca. */
+      recipientId: string | null;
+    }
+  | { ok: false; reason: "not_listed" | "self" };
+
 /**
  * Enlace de entrada que un owner crea para alguien de la lista (OWNER_EMAILS o
  * ALLOWED_EMAILS) y le manda por su cuenta (WhatsApp, en persona). Sirve una
- * vez y vence igual que el de correo. Devuelve null si el correo no está en
- * la lista o la persona está dada de baja.
+ * vez y vence igual que el de correo. Un owner puede crearlo para cualquier
+ * persona de la lista, otro owner incluido (es la forma de que entre quien
+ * todavía no recibe el correo), pero NO para sí mismo. Queda guardado quién lo
+ * creó (login_tokens.created_by) y cuándo.
+ * not_listed = el correo no está en la lista o la persona está dada de baja.
  */
 export async function createLoginLinkFor(
   emailInput: unknown,
-  deps: { sql: Sql; baseUrl: string; now?: Date }
-): Promise<{ url: string; email: string; expiresAt: string } | null> {
+  deps: { sql: Sql; baseUrl: string; actor: { id: string; email: string }; now?: Date }
+): Promise<CreateLoginLinkResult> {
   const email = normalizeEmail(emailInput);
-  if (!email || !isEmailAllowed(email)) return null;
-  const disabled = await deps.sql`SELECT 1 FROM users WHERE email = ${email} AND disabled_at IS NOT NULL`;
-  if (disabled.length > 0) return null;
+  if (!email || !isEmailAllowed(email)) return { ok: false, reason: "not_listed" };
+  if (email === normalizeEmail(deps.actor.email)) return { ok: false, reason: "self" };
+  const target = await deps.sql`SELECT id, disabled_at FROM users WHERE email = ${email}`;
+  if (target[0]?.disabled_at) return { ok: false, reason: "not_listed" };
   const now = deps.now ?? new Date();
   const token = newLoginToken();
   const expiresAt = new Date(now.getTime() + MAGIC_LINK_TTL_MS).toISOString();
   await deps.sql`
-    INSERT INTO login_tokens (token_hash, email, expires_at)
-    VALUES (${hashLoginToken(token)}, ${email}, ${expiresAt})`;
-  return { url: magicLinkUrl(deps.baseUrl, token), email, expiresAt };
+    INSERT INTO login_tokens (token_hash, email, expires_at, created_at, created_by)
+    VALUES (${hashLoginToken(token)}, ${email}, ${expiresAt}, ${now.toISOString()}, ${deps.actor.id})`;
+  return {
+    ok: true,
+    url: magicLinkUrl(deps.baseUrl, token),
+    email,
+    expiresAt,
+    recipientId: target[0]?.id ? String(target[0].id) : null,
+  };
 }
 
 /**

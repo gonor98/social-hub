@@ -9,7 +9,7 @@
 // la transcripción solo se generan en /analyze.
 
 import { randomUUID } from "crypto";
-import { requireBrandWrite } from "@/lib/auth";
+import { callerCanSeeBrand, requireBrandWrite, type Caller } from "@/lib/auth";
 import { getSql, dbNotConfiguredResponse } from "@/lib/db";
 import {
   buscarTopVideos,
@@ -58,6 +58,24 @@ async function saveCandidate(
   return rows[0] as YouTubeAnalysis;
 }
 
+/**
+ * Si el video ya tenía el análisis de OTRA marca (el upsert devuelve esa fila),
+ * quien busca solo ve los datos públicos de YouTube: nada del guion, la
+ * transcripción, las notas ni la marca.
+ */
+function visibleTo(caller: Caller, row: YouTubeAnalysis): YouTubeAnalysis {
+  if (!row.brand_id || callerCanSeeBrand(caller, row.brand_id)) return row;
+  return {
+    ...row,
+    brand_id: null,
+    transcript_summary: null,
+    script_adapted: null,
+    annotations: "",
+    retention_proxy: "",
+    thumbnail_notes: "",
+  };
+}
+
 export async function POST(request: Request) {
   const sql = getSql();
   if (!sql) return dbNotConfiguredResponse();
@@ -93,7 +111,7 @@ export async function POST(request: Request) {
     );
     const saved: YouTubeAnalysis[] = [];
     for (const c of candidates) {
-      saved.push(await saveCandidate(sql, c, body.brand_id ?? null));
+      saved.push(visibleTo(caller, await saveCandidate(sql, c, body.brand_id ?? null)));
     }
     return Response.json({
       nicho: body.nicho,

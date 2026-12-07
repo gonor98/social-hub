@@ -37,6 +37,7 @@ export {
   normalizeEmail,
   ownerEmails,
   readOnlyResponse,
+  requireApproverForBrand,
   requireBrandWrite,
   requireCaller,
   requireOwner,

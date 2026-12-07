@@ -3,6 +3,9 @@
 // en la lista de acceso, para mandárselo por fuera (WhatsApp, en persona).
 // Sirve cuando el correo todavía no llega a todo el equipo. No crea cuentas
 // fuera de la lista ni contraseñas, y los agentes no pueden usarlo.
+// Un owner puede crearlo para cualquier persona de la lista (otro owner
+// incluido) pero no para sí mismo. Queda guardado quién lo creó y cuándo
+// (login_tokens.created_by; /equipo lo muestra) y el log lleva solo ids.
 
 import { NextResponse } from "next/server";
 import { getSql } from "@/lib/db";
@@ -21,14 +24,23 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Falta la base de datos o NEXT_PUBLIC_APP_URL." }, { status: 503 });
   }
   const body = (await request.json().catch(() => null)) as { email?: unknown } | null;
-  const link = await createLoginLinkFor(body?.email, { sql, baseUrl });
-  if (!link) {
+  const link = await createLoginLinkFor(body?.email, { sql, baseUrl, actor: { id: actor.id, email: actor.email } });
+  if (!link.ok) {
+    if (link.reason === "self") {
+      return NextResponse.json(
+        { error: "No puedes crear un enlace de entrada para ti mismo. Entra con tu cuenta o pídeselo a otro owner." },
+        { status: 403 }
+      );
+    }
     return NextResponse.json(
       { error: "Ese correo no está en la lista de acceso (OWNER_EMAILS o ALLOWED_EMAILS) o la persona está dada de baja." },
       { status: 400 }
     );
   }
-  console.info(`[social-hub] El owner ${actor.id} creó un enlace de entrada para alguien del equipo.`);
+  // Solo ids (nunca correos ni el token): quién lo creó y para quién.
+  console.info(
+    `[social-hub] enlace de entrada creado por=${actor.id} para=${link.recipientId ?? "(sin cuenta todavía)"}`
+  );
   const res = NextResponse.json({
     url: link.url,
     email: link.email,

@@ -374,11 +374,31 @@ export function isCronAllowed(method: string, path: string): boolean {
   return matches(CRON_RULES, method, path);
 }
 
-/** Solo acepta rutas internas ("/cola"); nunca "//otro-sitio", "/\\x" ni URLs completas. */
+/**
+ * true si la ruta, ya normalizada como lo hace el navegador (segmentos "..",
+ * "\\" como "/", %61 como "a"), cae en /api. Lo que no se puede leer se trata como API.
+ */
+function pointsToApi(value: string): boolean {
+  try {
+    const u = new URL(value, "http://localhost");
+    if (u.origin !== "http://localhost") return true;
+    const path = decodeURIComponent(u.pathname);
+    return /^\/api(?:\/|$)/i.test(path) || /^\/api(?:\/|$)/i.test(u.pathname);
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Solo acepta rutas internas de páginas ("/cola"); nunca "//otro-sitio", "/\\x",
+ * URLs completas ni rutas de la API ("/api/...": un GET a la API desde un
+ * redirect de login no debe ejecutar nada).
+ */
 export function safeNextPath(value: unknown): string {
   if (typeof value !== "string" || value.length > 512) return "/";
   if (!value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) return "/";
   if (/[\u0000-\u001f]/.test(value)) return "/";
+  if (pointsToApi(value)) return "/";
   if (value === "/login" || value.startsWith("/login/") || value.startsWith("/login?")) return "/";
   return value;
 }
