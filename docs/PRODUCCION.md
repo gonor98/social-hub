@@ -12,6 +12,7 @@ correos: solo dónde vive cada cosa y cómo cambiarla.
 | Tablas | `db/schema.sql` | Se aplican solas antes de cada build (`npm run vercel-build`). Es idempotente. |
 | Cola de publicación | Supabase `pg_cron`, trabajo `social-hub-cola` | Cada 5 minutos llama `POST /api/queue/run` con `CRON_SECRET`. Solo publica lo que una persona ya aprobó. |
 | Autopiloto diario | Supabase `pg_cron`, trabajo `social-hub-autopiloto` | Cada día 6:00 (CDMX) llama `POST /api/cron/autopilot` por marca. Solo deja borradores. No hace nada sin IA configurada, y se frena si una marca ya tiene 10 borradores de IA sin revisar. |
+| Avisos push | Web Push con llaves VAPID propias (sin servicios de terceros) | En `/cola`, "Avisarme en este dispositivo". Avisa a owner y aprobador cuando un agente o el cron dejan borradores: un aviso por marca cada 30 minutos. En iPhone hay que instalar la app en la pantalla de inicio. |
 | Correo de entrada | Resend por SMTP, llave `social-hub-login` (solo envío) | Ver límite abajo. |
 | Agentes (MCP) | `https://social-hub-omega-jade.vercel.app/api/mcp` | `Authorization: Bearer <MCP_TOKEN>`. Solo leen y dejan borradores. |
 
@@ -25,7 +26,8 @@ su propio proyecto basta con cambiar `DATABASE_URL` y volver a desplegar.
 `DATABASE_URL`, `DATABASE_CA_CERT` (certificado público de Supabase),
 `SESSION_SECRET`, `ENCRYPTION_KEY`, `CRON_SECRET`, `MCP_TOKEN`,
 `NEXT_PUBLIC_APP_URL`, `OWNER_EMAILS`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`,
-`SMTP_PASS`, `SMTP_FROM`.
+`SMTP_PASS`, `SMTP_FROM`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`,
+`GOOGLE_ADS_CUSTOMER_ID`.
 
 - `MCP_TOKEN` se puede ver en Vercel (Settings → Environment Variables) para
   pegarlo en un conector. Las demás llaves son de tipo "sensitive": no se
@@ -56,6 +58,30 @@ el correo le llegue a todo el equipo hay dos caminos, los dos gratis:
 Las llaves se generaron al azar el 6-dic-2026 y pasaron una vez por la sesión
 de Claude que hizo el montaje. Si eso te incomoda, rótalas con los pasos de
 arriba.
+
+## Seguridad: auditoría del 7-dic-2026
+
+Una revisión independiente del código en producción encontró una falla alta
+(un aprobador de una marca podía cambiar el perfil de otra) y varias menores.
+Se arreglaron el mismo día; las pruebas están en `tests/auditoria-seguridad.test.ts`
+y `tests/safe-fetch.test.ts`. Cambios que se notan:
+
+- Quien entra por primera vez y no es owner empieza como **lector**. Un owner
+  le da rol y marcas en `/equipo`.
+- Un owner no puede crearse un enlace de entrada a sí mismo, y `/equipo`
+  muestra quién le creó el último enlace a cada persona.
+- Máximo 5 enlaces de entrada por correo por hora.
+- Los medios de un post deben ser `https` públicos y de la misma marca.
+
+Pendiente, sin arreglar todavía:
+
+- Un medio alojado fuera puede cambiar después de aprobado (en Instagram y
+  Facebook la red lo descarga por su cuenta). La solución es guardar una copia
+  propia del archivo; hay que decidir dónde (por ejemplo Supabase Storage).
+- Cerrar sesión no invalida una cookie robada: sigue sirviendo hasta 12 horas.
+- El ID de cliente de Google Ads ya no está en el código, pero sigue en el
+  historial de git del repo público.
+- No se ha corrido un escaneo dinámico (HawkScan necesita `HAWK_API_KEY`).
 
 ## Revisar que el cron corre
 
